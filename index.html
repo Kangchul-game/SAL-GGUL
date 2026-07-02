@@ -90,6 +90,7 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
 .qty-btn{background:none;color:var(--dim);font-size:18px;padding:10px 14px}
 .quick{display:flex;gap:6px;margin-top:8px}
 .quick button{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:8px;padding:7px 0;font-size:11.5px}
+.quick button.on{border-color:var(--amber);color:var(--amber);font-weight:700}
 .trade{display:flex;gap:8px;margin-top:10px}
 .trade button{flex:1;border-radius:10px;padding:13px 0;font-size:14.5px;font-weight:700;color:#fff}
 .btn-buy{background:var(--up)} .btn-sell{background:var(--dn)}
@@ -315,6 +316,10 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <div class="row"><span class="k">평균 단가</span><span class="v" id="pAvg">—</span></div>
     <div class="row"><span class="k">평가 손익</span><span class="v" id="pPnl">—</span></div>
     <div class="row" id="levRow" style="display:none"><span class="k">레버리지</span><span class="v" id="pLev">—</span></div>
+    <div id="levPick" style="display:none;margin-top:12px">
+      <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim)"><span>이번 거래 레버리지 (기본 1x)</span><span id="levPickVal" style="font-family:var(--mono);font-size:14px;color:var(--amber);font-weight:700">1x</span></div>
+      <div class="quick" id="levBtns" style="margin-top:6px"></div>
+    </div>
     <div class="slider-wrap">
       <input type="range" id="pctSlider" min="1" max="100" value="50" oninput="onPct(this.value)">
       <div class="slider-cap"><span>주문 비율 (매수=현금 기준 · 매도=보유 기준)</span><span id="pctLabel">50%</span></div>
@@ -912,6 +917,14 @@ function beginGame(seed, days, cash, steel, lev){
   G = { seed, days, cash0:cash, picks, t0, event, steel:!!steel, lev:lev||1, bankrupt:false, day:1, cash, sel:0, submitted:false,
         pos:Object.fromEntries(picks.map(a=>[a.id,{q:0,cost:0}])) };
   document.getElementById('lamps').innerHTML = Array.from({length:days},()=>'<div class="lamp"></div>').join('');
+  // 거래 배수 선택 버튼: 레버리지 방에서만 1x~한도 생성, 기본 1x
+  const lp = document.getElementById('levPick');
+  if ((lev||1) > 1){
+    document.getElementById('levBtns').innerHTML =
+      Array.from({length:lev}, (_,i)=>`<button data-v="${i+1}" onclick="setTradeLev(${i+1})">${i+1}x</button>`).join('');
+    lp.style.display = 'block';
+    tradeLev = 1; setTradeLev(1);
+  } else { lp.style.display = 'none'; tradeLev = 1; }
   document.getElementById('brandTag').textContent =
     (MODE==='battle' ? `BATTLE · ${ROOM.code}` : 'TIME MACHINE') + (steel ? ' · 🔥' : '');
   if (MODE === 'solo'){ show('sGame'); renderAll(); }
@@ -1008,14 +1021,23 @@ function drawChart(a){
   g.fillStyle='#f5b94a'; g.fillText('시작', X(CTX)-8, H-5); g.fillText('오늘', X(data.length-1)-8, H-5);
 }
 
-/* ── 주문 (비율 슬라이더) ── */
+/* ── 주문 (비율 슬라이더 + 거래 배수 선택) ── */
 let orderPct = 50;
+let tradeLev = 1;   // 이번 거래에 적용할 배수 (기본 1x, 방 한도까지 선택 가능)
+function setTradeLev(v){
+  tradeLev = Math.min(v, G && G.lev || 1);
+  document.getElementById('levPickVal').textContent = tradeLev + 'x';
+  [...document.getElementById('levBtns').children].forEach(b =>
+    b.classList.toggle('on', +b.dataset.v === tradeLev));
+  updateTradeButtons();
+}
 function onPct(v){ orderPct = +v; updateTradeButtons(); }
 function setPct(v){ orderPct = v; document.getElementById('pctSlider').value = v; updateTradeButtons(); }
 function buyQty(){ const a=G.picks[G.sel], c=px(a);
   if (G.bankrupt) return 0;
   const posVal = G.picks.reduce((s,x)=>s + G.pos[x.id].q*px(x), 0);
-  const budget = Math.max(0, (G.cash + posVal)*(G.lev||1) - posVal);   // 레버리지 1배면 = 현금과 동일
+  const L = Math.min(tradeLev, G.lev||1);                              // 선택 배수 (방 한도 내)
+  const budget = Math.max(0, (G.cash + posVal)*L - posVal);            // 1x면 = 현금과 동일
   const max = Math.floor(budget/c); if (!max) return 0;
   return Math.min(max, Math.max(1, Math.floor(budget*orderPct/100/c))); }
 function sellQty(){ const a=G.picks[G.sel], p=G.pos[a.id];
@@ -1041,7 +1063,9 @@ function trade(dir){
   const a=G.picks[G.sel], p=G.pos[a.id], c=px(a);
   if(dir>0){ const q = buyQty();
     if(q<1) return toast('현금이 부족합니다');
-    G.cash-=q*c; p.q+=q; p.cost+=q*c; toast(`${a.alias} ${q.toLocaleString()}주 매수 (현금의 ${orderPct}%)`);
+    G.cash-=q*c; p.q+=q; p.cost+=q*c;
+    const L = Math.min(tradeLev, G.lev||1);
+    toast(`${a.alias} ${q.toLocaleString()}주 매수 (현금의 ${orderPct}%${L>1?` · ${L}x`:''})`);
   } else { const q = sellQty();
     if(q<1) return toast('보유 수량이 없습니다');
     p.cost-=(p.cost/p.q)*q; p.q-=q; G.cash+=q*c; if(p.q===0)p.cost=0;
