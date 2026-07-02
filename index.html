@@ -131,6 +131,21 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
 .guide-step .no{font-family:var(--mono);color:var(--amber);font-size:12px;padding-top:2px;flex-shrink:0}
 .guide-step code{font-family:var(--mono);background:var(--panel2);padding:1px 6px;border-radius:5px;font-size:11.5px;color:var(--amber)}
 .rules{margin:18px 0;border-top:1px solid var(--line)}
+
+/* ── 주문 슬라이더 · 개장 브리핑 · 당시 소문 ── */
+.qnews{margin-top:10px;background:var(--ink);border:1px dashed var(--line);border-radius:9px;padding:9px 11px;font-size:11.5px;color:var(--dim);line-height:1.5}
+.slider-wrap{margin-top:12px}
+.slider-wrap input[type=range]{width:100%;accent-color:var(--amber);height:30px}
+.slider-cap{display:flex;justify-content:space-between;align-items:baseline;font-size:10.5px;color:var(--dim);margin-top:2px}
+.slider-cap #pctLabel{font-family:var(--mono);font-size:15px;color:var(--amber);font-weight:700}
+#recapOv{display:none;position:fixed;inset:0;background:rgba(6,8,12,.96);z-index:150;align-items:center;justify-content:center}
+#recapOv.show{display:flex}
+.recap-box{width:min(420px,88vw)}
+.recap-title{font-family:var(--mono);font-size:13px;letter-spacing:.25em;color:var(--amber);text-align:center;margin-bottom:16px}
+.recap-row{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid var(--line);font-size:14px}
+.recap-row .rv{font-family:var(--mono);font-weight:700}
+.recap-total{text-align:center;font-family:var(--mono);font-size:15px;margin-top:16px}
+.recap-skip{text-align:center;font-size:11px;color:var(--dim);margin-top:14px;letter-spacing:.1em}
 </style>
 </head>
 <body>
@@ -140,7 +155,7 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
   <div class="ov-inner">
     <div class="ov-eyebrow">STOCK TIME MACHINE · BATTLE</div>
     <h1>과거의 어느 날로 떨어진<br><span class="amber">트레이더들의 생존 대결</span></h1>
-    <p class="ov-desc">2006–2025년 사이 무작위 시점, 정체를 숨긴 종목 7개(주식 4·코인 3). 같은 차트를 보고 누가 더 버는지 겨룹니다. 날짜와 실명은 정산 때 공개됩니다.</p>
+    <p class="ov-desc">1998–2025년 사이 무작위 시점, 정체를 숨긴 종목 7개(주식 4·코인 3). 같은 차트를 보고 누가 더 버는지 겨룹니다. 날짜와 실명은 정산 때 공개됩니다.</p>
     <div style="margin-top:26px">
       <button class="next" onclick="goSetup('battle-host')">⚔ 대결 방 만들기</button>
       <button class="ghost" onclick="goSetup('battle-join')">🔑 코드로 참가하기</button>
@@ -266,6 +281,7 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
       <div><div class="name" id="qName">—</div><div class="cat" id="qCat">—</div></div>
       <div><div class="px" id="qPx">—</div><div class="chg" id="qChg">—</div></div>
     </div>
+    <div class="qnews" id="qNews" style="display:none"></div>
     <canvas class="chart" id="chart"></canvas>
     <div class="chart-note">과거 20일 + 진행 구간 · 날짜/실명 비공개</div>
   </div>
@@ -273,18 +289,15 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <div class="row"><span class="k">보유 수량</span><span class="v" id="pQty">0주</span></div>
     <div class="row"><span class="k">평균 단가</span><span class="v" id="pAvg">—</span></div>
     <div class="row"><span class="k">평가 손익</span><span class="v" id="pPnl">—</span></div>
-    <div class="order">
-      <div class="qty-box">
-        <button class="qty-btn" onclick="bumpQty(-1)">−</button>
-        <input type="number" id="qty" value="1" min="1" inputmode="numeric">
-        <button class="qty-btn" onclick="bumpQty(1)">＋</button>
-      </div>
+    <div class="slider-wrap">
+      <input type="range" id="pctSlider" min="1" max="100" value="50" oninput="onPct(this.value)">
+      <div class="slider-cap"><span>주문 비율 (매수=현금 기준 · 매도=보유 기준)</span><span id="pctLabel">50%</span></div>
     </div>
     <div class="quick">
-      <button onclick="setQty(10)">10주</button>
-      <button onclick="setQty('half')">현금 50%</button>
-      <button onclick="setQty('max')">최대 매수</button>
-      <button onclick="setQty('all')">보유 전량</button>
+      <button onclick="setPct(25)">25%</button>
+      <button onclick="setPct(50)">50%</button>
+      <button onclick="setPct(75)">75%</button>
+      <button onclick="setPct(100)">100%</button>
     </div>
     <div class="trade">
       <button class="btn-buy" id="btnBuy" onclick="trade(1)">매수</button>
@@ -320,6 +333,16 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
   </div>
 </div>
 
+<!-- ══════════ 개장 브리핑 (5초) ══════════ -->
+<div id="recapOv" onclick="hideRecap()">
+  <div class="recap-box">
+    <div class="recap-title">— DAY <span id="recapDay"></span> 개장 —</div>
+    <div id="recapList"></div>
+    <div class="recap-total" id="recapTotal"></div>
+    <div class="recap-skip">터치하면 바로 시작 · <span id="recapCnt">5</span></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -334,10 +357,10 @@ const store = {
 };
 
 /* ════════════════════════════════════════════
-   1) 거래일 달력 (2006-01-02 ~ 2025-12-31, 주말 제외)
+   1) 거래일 달력 (1998-01-02 ~ 2025-12-31, 주말 제외)
    ════════════════════════════════════════════ */
 const DATES = (() => {
-  const out = [], d = new Date(2006,0,2), end = new Date(2025,11,31);
+  const out = [], d = new Date(1998,0,2), end = new Date(2025,11,31);
   while (d <= end){ const w = d.getDay(); if (w!==0 && w!==6) out.push(new Date(d)); d.setDate(d.getDate()+1); }
   return out;
 })();
@@ -357,7 +380,7 @@ const idxOfMonth = (y,m) => idxOfDate(y,m,1);
    ════════════════════════════════════════════ */
 const ASSETS = [
  {id:'SS', aliases:['몬스터전자','거인전자','한빛전자','백두전자'],   real:'삼성전자',            cat:'한국 주식',            vol:.017, unit:1, anchors:[
-   [2006,1,13200],[2007,11,11500],[2008,10,9000],[2010,6,16000],[2013,1,30000],[2015,8,22500],
+   [1998,9,700],[2000,1,7800],[2001,9,2700],[2004,4,12600],[2006,1,13200],[2007,11,11500],[2008,10,9000],[2010,6,16000],[2013,1,30000],[2015,8,22500],
    [2016,12,36000],[2017,11,56000],[2019,1,38000],[2020,1,60000],[2020,3,43000],[2021,1,91000],
    [2021,12,78000],[2022,9,53000],[2023,12,78000],[2024,7,87000],[2024,11,50500],[2025,6,60000],
    [2025,11,101000],[2025,12,95000]]},
@@ -369,11 +392,11 @@ const ASSETS = [
    [2014,1,140000],[2015,9,110000],[2017,7,160000],[2018,10,118000],[2020,3,145000],[2020,9,300000],
    [2021,7,450000],[2022,10,165000],[2023,8,230000],[2024,6,168000],[2025,2,220000],[2025,11,250000]]},
  {id:'HD', aliases:['한강모터스','질주모터스','천리마자동차','바퀴왕모터스'],   real:'현대차',              cat:'한국 주식',            vol:.019, unit:1, anchors:[
-   [2006,1,68000],[2008,11,39000],[2011,5,230000],[2012,4,268000],[2014,9,198000],[2015,12,150000],
+   [1998,10,13000],[2000,12,13500],[2002,4,38000],[2004,8,50000],[2006,1,68000],[2008,11,39000],[2011,5,230000],[2012,4,268000],[2014,9,198000],[2015,12,150000],
    [2018,12,120000],[2020,3,69000],[2021,1,250000],[2022,7,182000],[2023,6,205000],[2024,6,288000],
    [2024,12,220000],[2025,8,212000],[2025,12,235000]]},
  {id:'AA', aliases:['사과테크','열매전자','은빛기기','조약돌테크'],     real:'애플 (AAPL)',         cat:'미국 주식(×1,300원)',  vol:.018, unit:1300, anchors:[
-   [2006,1,2.7],[2007,12,7.1],[2009,1,3.2],[2012,9,25],[2013,4,14.5],[2015,7,32],[2016,5,23],
+   [1998,1,.15],[2000,3,1.2],[2000,12,.26],[2003,4,.23],[2006,1,2.7],[2007,12,7.1],[2009,1,3.2],[2012,9,25],[2013,4,14.5],[2015,7,32],[2016,5,23],
    [2018,10,55],[2019,1,38],[2020,2,80],[2020,3,57],[2021,12,180],[2022,12,130],[2023,7,195],
    [2024,4,167],[2024,12,250],[2025,4,192],[2025,12,270]]},
  {id:'TS', aliases:['화성모터스','전기질주모터스','로켓카컴퍼니','번개모빌리티'],   real:'테슬라 (TSLA)',       cat:'미국 주식(×1,300원)',  vol:.036, unit:1300, anchors:[
@@ -381,15 +404,15 @@ const ASSETS = [
    [2020,12,235],[2021,11,410],[2022,12,110],[2023,7,280],[2024,4,145],[2024,12,480],
    [2025,3,225],[2025,9,440],[2025,12,430]]},
  {id:'MS', aliases:['창문소프트','네모소프트','구름오피스','격자소프트'],   real:'마이크로소프트 (MSFT)',cat:'미국 주식(×1,300원)', vol:.015, unit:1300, anchors:[
-   [2006,1,27],[2009,3,16],[2012,6,30],[2014,11,48],[2016,10,60],[2018,9,113],[2020,2,188],
+   [1998,1,11],[1999,12,29],[2000,12,14],[2002,10,11],[2006,1,27],[2009,3,16],[2012,6,30],[2014,11,48],[2016,10,60],[2018,9,113],[2020,2,188],
    [2020,3,137],[2021,11,340],[2022,10,222],[2023,7,340],[2024,7,462],[2025,1,420],
    [2025,7,505],[2025,12,480]]},
  {id:'ND', aliases:['그래픽제국','픽셀왕국','초록칩스','두뇌반도체'],   real:'엔비디아 (NVDA)',     cat:'미국 주식(×1,300원)',  vol:.030, unit:1300, anchors:[
-   [2006,1,.30],[2007,10,.95],[2008,11,.15],[2015,1,.50],[2016,12,2.6],[2018,9,7.0],[2019,1,3.4],
+   [1999,2,.03],[2001,1,.20],[2002,10,.02],[2006,1,.30],[2007,10,.95],[2008,11,.15],[2015,1,.50],[2016,12,2.6],[2018,9,7.0],[2019,1,3.4],
    [2020,3,4.9],[2021,11,33],[2022,10,11],[2023,5,38],[2024,3,90],[2024,6,132],[2024,8,102],
    [2025,1,118],[2025,10,200],[2025,12,182]]},
  {id:'AM', aliases:['정글상사','열대상사','만물상점','큰강유통'],     real:'아마존 (AMZN)',       cat:'미국 주식(×1,300원)',  vol:.021, unit:1300, anchors:[
-   [2006,1,2.3],[2008,11,2.1],[2010,10,7.8],[2013,12,19],[2015,12,33],[2018,9,100],[2018,12,68],
+   [1998,1,.25],[1999,12,5.3],[2001,9,.30],[2003,10,2.9],[2006,1,2.3],[2008,11,2.1],[2010,10,7.8],[2013,12,19],[2015,12,33],[2018,9,100],[2018,12,68],
    [2020,3,95],[2020,9,160],[2021,7,185],[2022,12,84],[2023,8,135],[2024,11,210],
    [2025,2,238],[2025,8,222],[2025,12,235]]},
  {id:'BT', aliases:['황금코인','대왕코인','왕관코인','다이아코인'],     real:'비트코인 (BTC)',      cat:'코인 · 1주=0.001개(×1,300원)', vol:.040, unit:1.3, anchors:[
@@ -450,6 +473,9 @@ function buildSeries(a, seed){
 /* 강철의 심장 모드용 역사적 급변 사건 (기간 경계 월은 실제 역사에 근거한 근사 구분)
    must: 사건의 주인공 — 반드시 포함 / focus: 관련 종목 — 우선 포함 */
 const EVENTS = [
+ {name:'닷컴버블 대팽창',                      from:[1999,10], to:[2000,3],  must:['AM'], focus:['MS','ND']},
+ {name:'닷컴버블 붕괴',                        from:[2000,3],  to:[2000,12], must:['AM'], focus:['MS','AA']},
+ {name:'9·11 테러와 패닉',                     from:[2001,9],  to:[2001,10], must:[],     focus:['SS','AA','HD']},
  {name:'서브프라임 균열 — 대세 하락의 시작', from:[2007,10], to:[2008,3],  must:[],     focus:['HX','SS','AA']},
  {name:'리먼 브라더스 파산 — 글로벌 금융위기', from:[2008,9], to:[2008,12], must:['HX'], focus:['SS','AA']},
  {name:'금융위기 바닥, 극적 반등',            from:[2009,3],  to:[2009,7],  must:[],     focus:['HX','AM','AA']},
@@ -469,6 +495,34 @@ const EVENTS = [
  {name:'관세 쇼크 폭락장',                     from:[2025,3],  to:[2025,5],  must:[],     focus:['AA','TS','ND']},
  {name:'AI 랠리 정점과 연말 급락',             from:[2025,10], to:[2025,12], must:['ND'], focus:['HX','BT']},
 ];
+
+/* 당시 소문: 실제 호재·악재를 실명·연도 없이 마스킹한 문구 (근사 구간) */
+const NEWS = {
+ SS:[[1998,6,1999,3,'국가 외환위기 여파, 헐값 수출로 연명'],[1999,10,2000,3,'기술주 광풍에 반도체 기대 폭발'],[2000,4,2001,10,'IT 버블 붕괴, 메모리 가격 폭락'],[2007,10,2009,3,'글로벌 금융위기, 수출 절벽 공포'],[2010,1,2013,5,'스마트폰 대전 승자로 부상, 최대 실적 행진'],[2016,9,2016,12,'주력 신제품 발화 리콜 사태'],[2017,1,2018,5,'메모리 초호황, 분기마다 신기록'],[2020,2,2020,4,'전염병 대유행 공포, 증시 동반 폭락'],[2020,11,2021,1,'슈퍼사이클 기대, 개인 매수 폭주'],[2022,1,2022,10,'금리 급등·메모리 한파, 전망 줄하향'],[2024,9,2025,2,'AI 메모리 경쟁 뒤처짐 우려로 투매'],[2025,6,2025,12,'AI 메모리 반사이익 기대 폭발']],
+ HX:[[2007,11,2008,12,'반도체 치킨게임, 적자의 늪'],[2010,1,2011,12,'치킨게임 생존자 구도 재편'],[2017,1,2018,5,'메모리 초호황 최대 수혜'],[2018,10,2019,6,'메모리 다운사이클 진입'],[2020,12,2021,3,'슈퍼사이클 기대 재점화'],[2022,4,2022,12,'수요 절벽, 감산 압박'],[2023,10,2024,7,'AI 메모리 독주 체제 부상'],[2024,8,2024,10,'AI 버블 논란에 급조정'],[2025,5,2025,12,'AI 메모리 공급 부족, 주문 폭주']],
+ NV:[[2014,1,2015,12,'모바일 메신저 자회사 해외 흥행'],[2020,3,2021,7,'비대면 시대 플랫폼 폭발 성장'],[2021,8,2022,10,'금리 급등에 성장주 투매'],[2023,1,2023,8,'AI 검색 경쟁 합류 기대'],[2024,1,2024,12,'외산 플랫폼 공세, 성장 정체 우려']],
+ HD:[[1998,10,1999,12,'외환위기 구조조정, 헐값 매물 신세'],[2002,1,2004,12,'품질 경영 선언, 해외 약진'],[2008,9,2008,12,'금융위기 소비 절벽'],[2010,1,2012,4,'글로벌 점유율 질주, 사상 최고 행진'],[2015,1,2018,12,'대륙 시장 부진과 파업 리스크'],[2020,3,2020,4,'공장 셧다운 공포'],[2020,11,2021,1,'미래차 협업 루머에 급등'],[2023,1,2024,6,'고급 브랜드·해외 실적 신기록']],
+ AA:[[1998,1,2000,3,'혁신가 CEO 복귀, 기술주 광풍 편승'],[2000,9,2003,4,'버블 붕괴와 실적 쇼크로 추락'],[2007,1,2008,1,'혁신 휴대기기 공개, 시장 열광'],[2008,9,2008,12,'금융위기 소비 위축 공포'],[2012,9,2013,4,'고성장 정점 논란, 차익 매물'],[2018,10,2019,1,'판매 부진 실적 경고'],[2020,5,2021,12,'비대면 수요 폭발, 시총 신기원'],[2024,5,2025,12,'AI 기기 기대와 반독점 리스크 공존']],
+ TS:[[2010,7,2013,1,'전기차 양산 회의론과 자금난 소문'],[2013,2,2014,9,'흑자 서프라이즈, 공매도 불태우기'],[2018,1,2019,6,'양산 지옥과 상장폐지 트윗 소동'],[2019,10,2021,1,'흑자 행진·지수 편입, 개인 열광'],[2021,11,2022,12,'CEO의 SNS 기업 인수 소동, 물량 폭탄'],[2023,1,2023,7,'파격 가격 인하 승부수'],[2024,10,2024,12,'자율주행·정치권 밀월 기대 폭등'],[2025,1,2025,4,'CEO 정치 행보에 불매 역풍']],
+ MS:[[1998,1,2000,3,'PC 제국 전성기, 기술주 광풍 주도'],[2000,4,2002,10,'반독점 소송과 버블 붕괴 이중고'],[2009,1,2013,12,'모바일 전환 실기, 잃어버린 10년'],[2014,2,2016,12,'새 수장의 구름(클라우드) 승부수'],[2018,1,2021,11,'클라우드 폭풍 성장, 시총 1위 탈환'],[2022,1,2022,10,'금리 급등 성장주 조정'],[2023,1,2024,7,'AI 챗봇 선점, AI 대장주 등극'],[2025,8,2025,12,'AI 투자 과잉 논란']],
+ ND:[[1999,2,2000,3,'그래픽칩 신예, 기술주 광풍 편승'],[2000,4,2002,10,'버블 붕괴 직격탄'],[2016,1,2018,9,'게임·데이터센터 양날개 급성장'],[2018,10,2019,1,'채굴 수요 증발 쇼크'],[2020,5,2021,11,'AI·게임 수요 폭발'],[2022,1,2022,10,'채굴 붕괴 2차 쇼크'],[2023,5,2024,6,'AI 칩 사실상 독점, 경이적 실적'],[2024,7,2024,8,'AI 버블 논쟁 급조정'],[2025,1,2025,2,'저비용 AI 모델 등장 충격'],[2025,10,2025,12,'AI 투자 사이클 정점 논쟁']],
+ AM:[[1998,1,2000,3,'인터넷 상거래 신화, 적자에도 폭주'],[2000,4,2001,12,'버블 붕괴, 파산설까지'],[2002,1,2003,12,'기적의 생존, 흑자 전환'],[2008,9,2008,12,'금융위기 소비 위축'],[2015,1,2018,9,'클라우드 대박, 유통 제국 완성'],[2018,10,2018,12,'고점 논란 급락'],[2020,3,2020,9,'비대면 쇼핑 폭발, 최대 수혜'],[2022,1,2022,12,'과잉 고용 후폭풍, 사상 최대 감원'],[2023,6,2025,12,'AI 클라우드 재가속']],
+ BT:[[2013,1,2013,12,'괴짜들의 디지털 화폐, 첫 주목'],[2014,2,2015,12,'대형 거래소 파산 암흑기'],[2017,1,2017,12,'광풍의 해, 김치 프리미엄까지'],[2018,1,2018,12,'버블 붕괴 -80%'],[2020,10,2021,4,'기관 매수 러시, 제도권 진입'],[2021,5,2021,7,'채굴 금지령·결제 철회 쇼크'],[2021,10,2021,11,'현물 열풍 사상 최고가'],[2022,5,2022,11,'연쇄 파산 사태, 겨울 도래'],[2024,1,2024,12,'현물 ETF 승인, 대선 랠리'],[2025,10,2025,12,'차익 실현 폭탄, 급조정']],
+ ET:[[2017,1,2018,1,'스마트 계약 열풍, 코인 공모 광풍'],[2018,2,2018,12,'공모 거품 붕괴'],[2020,6,2021,11,'디파이·NFT 열풍의 심장'],[2022,4,2022,6,'연쇄 청산 충격'],[2022,9,2022,10,'대규모 시스템 전환 이벤트'],[2024,5,2024,12,'현물 ETF 승인 기대'],[2025,6,2025,8,'기업 보유 열풍, 최고가 경신']],
+ DG:[[2017,11,2018,1,'장난 코인의 어이없는 광풍'],[2020,7,2020,8,'SNS 챌린지 밈 급등'],[2021,1,2021,5,'세계 최고 부자의 트윗 한 방에 폭등'],[2021,5,2021,6,'그 부자의 방송 출연 후 고점 붕괴'],[2024,11,2024,12,'정치 테마 밈 랠리']],
+ SL:[[2020,4,2021,1,'초고속 신생 체인 등장'],[2021,2,2021,11,'NFT 붐 최대 수혜, 100배 신화'],[2022,9,2022,12,'후원자 대형 거래소 파산에 동반 폭락'],[2023,10,2024,3,'기사회생, 밈코인 성지로 부활'],[2025,1,2025,1,'정치인 밈코인 발행 소동']],
+ XR:[[2017,3,2018,1,'은행 송금 혁신 기대 광풍'],[2018,2,2020,11,'길고 긴 겨울'],[2020,12,2021,3,'증권 당국 소송 충격'],[2023,7,2023,8,'소송 부분 승소 급등'],[2024,11,2025,1,'우호 정부 당선 기대 폭등'],[2025,3,2025,7,'소송 종결·규제 훈풍 최고가']],
+ LN:[[2020,9,2021,3,'알고리즘 안정화폐 실험, 고정 이자 신화'],[2021,7,2021,12,'생태계 폭풍 성장'],[2022,1,2022,4,'지속 가능성 경고 무시한 채 최고가'],[2022,5,2022,6,'담보 붕괴, 사흘 만에 전액 증발급 폭락']],
+ SB:[[2021,4,2021,5,'유명 밈코인 대항마 자처, 광풍 편승'],[2021,10,2021,11,'상장 러시 사상 최고가'],[2022,1,2025,12,'밈 유행 소멸 후 긴 하락']],
+ PP:[[2023,4,2023,6,'개구리 밈 신드롬 등장'],[2024,3,2024,12,'밈코인 슈퍼사이클 주역'],[2025,2,2025,12,'유동성 썰물, 밈 피로감']],
+};
+function getNews(a, idx){
+  const list = NEWS[a.id]; if (!list) return null;
+  const d = DATES[idx], ym = d.getFullYear()*12 + d.getMonth()+1;
+  for (const [fy,fm,ty,tm,txt] of list)
+    if (ym >= fy*12+fm && ym <= ty*12+tm) return txt;
+  return null;
+}
 const monthEndIdx = (y,m) =>
   (y===2025 && m===12) ? DATES.length-1 : idxOfMonth(m===12 ? y+1 : y, m===12 ? 1 : m+1) - 1;
 
@@ -743,6 +797,7 @@ function onRoom(room){
     if (room.state.day > G.day){                                       // 다음 날 열림
       G.day = room.state.day; G.submitted = false;
       show('sGame'); renderAll(true);
+      showRecap();                                                     // 개장 브리핑 5초
     } else if (G.submitted){ renderWait(room); }
     else if (document.getElementById('sGame').classList.contains('show')) renderAll();
     else { show('sGame'); renderAll(); }   // 자가치유: 미제출인데 대기 화면 등에 갇혀 있으면 거래 화면으로 복귀
@@ -835,8 +890,11 @@ function renderAll(flash){
     pnlEl.textContent = `${signed(pnl,true)} (${pnl>=0?'+':''}${pp.toFixed(2)}%)`;
     pnlEl.className = 'v '+(pnl>0?'pos':pnl<0?'neg':'flat');
   } else { pnlEl.textContent='—'; pnlEl.className='v flat'; }
-  document.getElementById('btnSell').disabled = p.q===0;
-  document.getElementById('btnBuy').disabled = G.cash < c;
+  updateTradeButtons();
+  const nw = getNews(a, curIdx());
+  const nEl = document.getElementById('qNews');
+  if (nw){ nEl.style.display='block'; nEl.textContent = '📰 당시 소문 — ' + nw; }
+  else nEl.style.display='none';
   document.getElementById('btnNext').textContent =
     G.day>=G.days ? '최종 마감 · 정산하기 ✓' : `DAY ${G.day} 장 마감 →`;
   drawChart(a);
@@ -872,27 +930,37 @@ function drawChart(a){
   g.fillStyle='#f5b94a'; g.fillText('시작', X(CTX)-8, H-5); g.fillText('오늘', X(data.length-1)-8, H-5);
 }
 
-/* ── 주문 ── */
-function selectTab(i){ G.sel=i; document.getElementById('qty').value=1; renderAll(); }
-function bumpQty(d){ const el=document.getElementById('qty'); el.value=Math.max(1,(parseInt(el.value)||1)+d); }
-function setQty(mode){
-  const a=G.picks[G.sel], c=px(a), el=document.getElementById('qty');
-  if(mode==='max') el.value=Math.max(1,Math.floor(G.cash/c));
-  else if(mode==='half') el.value=Math.max(1,Math.floor(G.cash*.5/c));
-  else if(mode==='all') el.value=Math.max(1,G.pos[a.id].q);
-  else el.value=mode;
+/* ── 주문 (비율 슬라이더) ── */
+let orderPct = 50;
+function onPct(v){ orderPct = +v; updateTradeButtons(); }
+function setPct(v){ orderPct = v; document.getElementById('pctSlider').value = v; updateTradeButtons(); }
+function buyQty(){ const a=G.picks[G.sel], c=px(a);
+  const max = Math.floor(G.cash/c); if (!max) return 0;
+  return Math.min(max, Math.max(1, Math.floor(G.cash*orderPct/100/c))); }
+function sellQty(){ const a=G.picks[G.sel], p=G.pos[a.id];
+  if (!p.q) return 0;
+  return Math.min(p.q, Math.max(1, Math.round(p.q*orderPct/100))); }
+function updateTradeButtons(){
+  if (!G) return;
+  document.getElementById('pctLabel').textContent = orderPct + '%';
+  const bq = buyQty(), sq = sellQty();
+  const bb = document.getElementById('btnBuy'), bs = document.getElementById('btnSell');
+  bb.textContent = bq ? `매수 ${bq.toLocaleString()}주` : '매수 불가';
+  bs.textContent = sq ? `매도 ${sq.toLocaleString()}주` : '매도 불가';
+  bb.disabled = !bq || G.submitted;
+  bs.disabled = !sq || G.submitted;
 }
+function selectTab(i){ G.sel=i; renderAll(); }
 function trade(dir){
   if (G.submitted) return toast('오늘 장은 이미 마감했습니다');
   const a=G.picks[G.sel], p=G.pos[a.id], c=px(a);
-  let q=Math.max(1,parseInt(document.getElementById('qty').value)||1);
-  if(dir>0){ q=Math.min(q,Math.floor(G.cash/c));
+  if(dir>0){ const q = buyQty();
     if(q<1) return toast('현금이 부족합니다');
-    G.cash-=q*c; p.q+=q; p.cost+=q*c; toast(`${a.alias} ${q.toLocaleString()}주 매수`);
-  } else { q=Math.min(q,p.q);
+    G.cash-=q*c; p.q+=q; p.cost+=q*c; toast(`${a.alias} ${q.toLocaleString()}주 매수 (현금의 ${orderPct}%)`);
+  } else { const q = sellQty();
     if(q<1) return toast('보유 수량이 없습니다');
     p.cost-=(p.cost/p.q)*q; p.q-=q; G.cash+=q*c; if(p.q===0)p.cost=0;
-    toast(`${a.alias} ${q.toLocaleString()}주 매도`);
+    toast(`${a.alias} ${q.toLocaleString()}주 매도 (보유의 ${orderPct}%)`);
   }
   renderAll();
 }
@@ -901,7 +969,7 @@ function trade(dir){
 function submitDay(){
   if (MODE==='solo'){
     if (G.day>=G.days) return showResult(null);
-    G.day++; renderAll(true);
+    G.day++; renderAll(true); showRecap();
     return;
   }
   if (G.submitted) return;
@@ -919,10 +987,37 @@ function submitDay(){
     .catch(err => { G.submitted = false; toast('마감 전송 실패 — 다시 눌러주세요'); console.error(err); });
 }
 
+/* ── 개장 브리핑: 하루가 열릴 때 전 종목 등락률 5초 공개 ── */
+let recapTimer = null;
+function showRecap(){
+  if (!G || G.day < 2) return;
+  const i = curIdx();
+  document.getElementById('recapDay').textContent = G.day;
+  document.getElementById('recapList').innerHTML = G.picks.map(a=>{
+    const c = priceKRW(a,i), pv = priceKRW(a,i-1), ch = (c-pv)/pv*100;
+    const cls = ch>0?'pos':ch<0?'neg':'flat';
+    return `<div class="recap-row"><span>${a.alias}</span><span class="rv ${cls}">${ch>0?'▲':ch<0?'▼':'—'} ${Math.abs(ch).toFixed(2)}%</span></div>`;
+  }).join('');
+  const now = totalAssets();
+  const prev = G.cash + G.picks.reduce((s,a)=>s + G.pos[a.id].q*priceKRW(a,i-1), 0);
+  const d = (now-prev)/prev*100;
+  const tEl = document.getElementById('recapTotal');
+  tEl.textContent = `내 자산 ${d>=0?'+':''}${d.toFixed(2)}% · ${fmt(now)}`;
+  tEl.className = 'recap-total ' + (d>0?'pos':d<0?'neg':'flat');
+  document.getElementById('recapOv').classList.add('show');
+  let n = 5;
+  document.getElementById('recapCnt').textContent = n;
+  clearInterval(recapTimer);
+  recapTimer = setInterval(()=>{ n--;
+    if (n<=0) hideRecap(); else document.getElementById('recapCnt').textContent = n; }, 1000);
+}
+function hideRecap(){ clearInterval(recapTimer); document.getElementById('recapOv').classList.remove('show'); }
+
 /* ════════════════════════════════════════════
    10) 정산 — 순위 + 실명·날짜 공개
    ════════════════════════════════════════════ */
 function showResult(room){
+  hideRecap();
   const endIdx = G.t0 + G.days - 1;
   const tot = totalAssets(), diff = tot - G.cash0, pct = diff/G.cash0*100;
   const d0 = DATES[G.t0], d1 = DATES[endIdx];
