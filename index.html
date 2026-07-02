@@ -150,6 +150,11 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
   border-radius:11px;padding:12px 14px;margin:10px 0 4px;font-family:var(--mono);font-size:11.5px;
   line-height:1.5;word-break:break-all;text-align:center}
 .join-link:active{background:var(--panel2);transform:scale(.99)}
+.rank-strip{display:flex;gap:6px;overflow-x:auto;margin-top:9px;scrollbar-width:none}
+.rank-strip::-webkit-scrollbar{display:none}
+.rk{flex:0 0 auto;font-size:11px;color:var(--dim);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:4px 10px;white-space:nowrap}
+.rk.top{color:var(--amber);border-color:var(--amber)}
+.rk.me{color:var(--txt);background:var(--panel2);font-weight:700}
 </style>
 </head>
 <body>
@@ -212,19 +217,22 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <div class="ov-eyebrow" id="cfgEyebrow">HOST</div>
     <h1 id="cfgTitle">대결 규칙 정하기</h1>
     <div class="field" id="nickField"><label>닉네임</label><input id="nick" maxlength="10" placeholder="예: 여의도늑대"></div>
-    <div class="field"><label>시작 자본금</label>
-      <div class="seg" id="segCash">
-        <button data-v="10000000" class="on">1천만</button>
-        <button data-v="50000000">5천만</button>
-        <button data-v="100000000">1억</button>
+    <div class="field"><label>시작 자본금 (만원 단위 · 100~1,000,000)</label>
+      <input type="number" id="cfgCash" value="1000" min="100" max="1000000" inputmode="numeric">
+      <div class="quick" style="margin-top:8px">
+        <button onclick="setCfgCash(1000)">1천만</button>
+        <button onclick="setCfgCash(5000)">5천만</button>
+        <button onclick="setCfgCash(10000)">1억</button>
+        <button onclick="setCfgCash(100000)">10억</button>
       </div>
     </div>
-    <div class="field"><label>진행 일수 (거래일)</label>
-      <div class="seg" id="segDays">
-        <button data-v="5">5일</button>
-        <button data-v="10" class="on">10일</button>
-        <button data-v="15">15일</button>
-        <button data-v="20">20일</button>
+    <div class="field"><label>진행 일수 (거래일 · 2~60)</label>
+      <input type="number" id="cfgDays" value="10" min="2" max="60" inputmode="numeric">
+      <div class="quick" style="margin-top:8px">
+        <button onclick="setCfgDays(5)">5일</button>
+        <button onclick="setCfgDays(10)">10일</button>
+        <button onclick="setCfgDays(20)">20일</button>
+        <button onclick="setCfgDays(30)">30일</button>
       </div>
     </div>
     <div class="field"><label>게임 모드</label>
@@ -233,6 +241,17 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
         <button data-v="1">🔥 강철의 심장</button>
       </div>
       <div style="font-size:11px;color:var(--dim);margin-top:7px;line-height:1.6">강철의 심장: 리먼 파산, 코인 광풍, 코로나 폭락 같은 역사적 급변 사건이 <b style="color:var(--txt)">반드시 진행 기간 안에 포함</b>됩니다. 어떤 사건인지는 정산 때 공개.</div>
+    </div>
+    <div class="field"><label>레버리지 (증거금 거래)</label>
+      <div class="seg" id="segLev">
+        <button data-v="0" class="on">사용 안 함</button>
+        <button data-v="1">⚡ 사용</button>
+      </div>
+      <div id="levDetail" style="display:none;margin-top:10px">
+        <label style="font-size:12px;color:var(--dim);display:block;margin-bottom:7px">최대 배수 (2~10)</label>
+        <input type="number" id="levMax" value="3" min="2" max="10" inputmode="numeric">
+        <div style="font-size:11px;color:var(--dim);margin-top:7px;line-height:1.6">순자산의 N배까지 매수 가능(부족분 차입). <b style="color:var(--up)">하루가 열렸을 때 순자산이 0 이하면 전량 청산·파산 💀</b> 이자는 없습니다.</div>
+      </div>
     </div>
     <button class="next" id="btnCfgGo" onclick="confirmConfig()">방 만들기</button>
   </div>
@@ -275,6 +294,7 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
       <span style="font-family:var(--mono);font-size:12px;color:var(--dim)" id="dayLabel">DAY 1</span>
     </div>
     <div class="day-lamps" id="lamps"></div>
+    <div class="rank-strip" id="rankStrip" style="display:none"></div>
     <div class="board-total">
       <div><div class="lbl">총 자산</div><div class="val" id="totalVal">—</div></div>
       <div class="sub"><div id="totalChg" class="flat">—</div><div style="color:var(--dim);font-size:11px;margin-top:2px">현금 <span id="cashVal">—</span></div></div>
@@ -294,6 +314,7 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <div class="row"><span class="k">보유 수량</span><span class="v" id="pQty">0주</span></div>
     <div class="row"><span class="k">평균 단가</span><span class="v" id="pAvg">—</span></div>
     <div class="row"><span class="k">평가 손익</span><span class="v" id="pPnl">—</span></div>
+    <div class="row" id="levRow" style="display:none"><span class="k">레버리지</span><span class="v" id="pLev">—</span></div>
     <div class="slider-wrap">
       <input type="range" id="pctSlider" min="1" max="100" value="50" oninput="onPct(this.value)">
       <div class="slider-cap"><span>주문 비율 (매수=현금 기준 · 매도=보유 기준)</span><span id="pctLabel">50%</span></div>
@@ -676,20 +697,31 @@ document.querySelectorAll('.seg').forEach(seg=>{
     if (e.target.tagName!=='BUTTON') return;
     seg.querySelectorAll('button').forEach(b=>b.classList.remove('on'));
     e.target.classList.add('on');
+    if (seg.id === 'segLev')            // 레버리지 사용 시 배수 입력칸 표시
+      document.getElementById('levDetail').style.display = e.target.dataset.v==='1' ? 'block' : 'none';
   });
 });
 const segVal = id => +document.querySelector('#'+id+' button.on').dataset.v;
+const setCfgCash = v => document.getElementById('cfgCash').value = v;
+const setCfgDays = v => document.getElementById('cfgDays').value = v;
+const clampNum = (v, lo, hi, def) => { const n = parseInt(v); return isNaN(n) ? def : Math.min(hi, Math.max(lo, n)); };
 
 function confirmConfig(){
-  const cash = segVal('segCash'), days = segVal('segDays'), steel = segVal('segMode') === 1;
+  const cash = clampNum(document.getElementById('cfgCash').value, 100, 1000000, 1000) * 10000;  // 만원 → 원
+  const days = clampNum(document.getElementById('cfgDays').value, 2, 60, 10);
+  const steel = segVal('segMode') === 1;
+  const lev  = segVal('segLev') === 1 ? clampNum(document.getElementById('levMax').value, 2, 10, 3) : 1;
+  // 입력창에 보정된 값을 되돌려 사용자에게 확정치를 보여줌
+  document.getElementById('cfgCash').value = cash/10000;
+  document.getElementById('cfgDays').value = days;
   if (pendingMode === 'solo'){
     MODE = 'solo';
     const seed = (Math.random()*2**31)|0;
-    beginGame(seed, days, cash, steel);
+    beginGame(seed, days, cash, steel, lev);
   } else {
     const nick = document.getElementById('nick').value.trim();
     if (!nick) return toast('닉네임을 입력해 주세요');
-    createRoom(nick, cash, days, steel);
+    createRoom(nick, cash, days, steel, lev);
   }
 }
 
@@ -698,7 +730,7 @@ function confirmConfig(){
    ════════════════════════════════════════════ */
 const genCode = () => Array.from({length:4},()=> 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
 
-async function createRoom(nick, cash, days, steel){
+async function createRoom(nick, cash, days, steel, lev){
   if (needFb()) return;
   let code = genCode();
   const exists = (await db.ref('rooms/'+code).once('value')).exists();
@@ -706,7 +738,7 @@ async function createRoom(nick, cash, days, steel){
   const seed = (Math.random()*2**31)|0;
   await db.ref('rooms/'+code).set({
     host: PID, created: Date.now(),
-    cfg: { cash, days, seed, steel: steel ? 1 : 0 },
+    cfg: { cash, days, seed, steel: steel ? 1 : 0, lev: lev || 1 },
     state: { phase:'lobby', day:0 },
     players: { [PID]: { name:nick, total:cash, doneDay:0 } }
   });
@@ -746,8 +778,8 @@ function resetToHome(){ MODE='solo'; G=null; checkResume(); show('sHome'); }
 function renderLobby(room){
   document.getElementById('lobbyCode').textContent = ROOM.code;
   document.getElementById('lobbyRule').textContent =
-    `자본금 ${fmt(room.cfg.cash)} · ${room.cfg.days}거래일 · 종목 7개(주식4·코인3)` +
-    (room.cfg.steel ? ' · 🔥강철의 심장' : '');
+    `자본금 ${fmt(room.cfg.cash)} · ${room.cfg.days}거래일 · 종목 7개` +
+    (room.cfg.steel ? ' · 🔥강철의 심장' : '') + ((room.cfg.lev||1) > 1 ? ` · ⚡레버리지 ${room.cfg.lev}x` : '');
   const players = Object.entries(room.players||{});
   document.getElementById('lobbyList').innerHTML = players.map(([pid,p])=>`
     <div class="pl ${pid===PID?'me':''}"><span class="who"><span class="dot"></span>${p.name}${pid===room.host?' <span style="color:var(--amber);font-size:11px">HOST</span>':''}</span>
@@ -817,23 +849,27 @@ function onRoom(room){
       return;
     }
     if (!G){                                        // 시작(또는 재입장) 신호: 시드로 전원 동일 재현 후 게임 화면 진입
-      beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel);
+      beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel, room.cfg.lev);
       G.day = room.state.day;                       // 재입장자는 현재 진행일로 점프
       show('sGame'); renderAll(true);
+      updateRankStrip(room);
       maybeAdvance(room);
       return;
     }
     if (room.state.day > G.day){                                       // 다음 날 열림
       G.day = room.state.day; G.submitted = false;
-      show('sGame'); renderAll(true);
-      showRecap();                                                     // 개장 브리핑 5초
+      show('sGame');
+      showRecap();                     // 개장 브리핑 (청산 전 상태로 손익 공개)
+      checkMarginCall();               // 레버리지 파산 판정
+      renderAll(true);
     } else if (G.submitted){ renderWait(room); }
     else if (document.getElementById('sGame').classList.contains('show')) renderAll();
     else { show('sGame'); renderAll(); }   // 자가치유: 미제출인데 대기 화면 등에 갇혀 있으면 거래 화면으로 복귀
+    updateRankStrip(room);
     maybeAdvance(room);
     return;
   }
-  if (ph === 'done'){ if (!G) beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel); showResult(room); }
+  if (ph === 'done'){ if (!G) beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel, room.cfg.lev); showResult(room); }
 }
 
 // 전원 마감 확인 → 다음 날 (누가 실행해도 같은 결과가 나오는 안전한 전진)
@@ -861,10 +897,9 @@ function renderWait(room){
     .sort((a,b)=>(b[1].total||0)-(a[1].total||0))
     .map(([pid,p])=>{
       const done = (p.doneDay||0) >= d;
-      const pct = ((p.total - room.cfg.cash)/room.cfg.cash*100);
       return `<div class="pl ${pid===PID?'me':''}">
         <span class="who"><span class="dot ${done?'':'wait'}"></span>${p.name}</span>
-        <span class="stat ${done?(pct>0?'pos':pct<0?'neg':'flat'):''}">${done?`${pct>=0?'+':''}${pct.toFixed(2)}%`:'거래 중···'}</span></div>`;
+        <span class="stat flat">${done?'마감 ✓':'거래 중···'}</span></div>`;
     }).join('');
   show('sWait');
 }
@@ -872,9 +907,9 @@ function renderWait(room){
 /* ════════════════════════════════════════════
    9) 게임 본체 (솔로/대결 공용)
    ════════════════════════════════════════════ */
-function beginGame(seed, days, cash, steel){
+function beginGame(seed, days, cash, steel, lev){
   const { picks, t0, event } = buildGameFromSeed(seed, days, steel);
-  G = { seed, days, cash0:cash, picks, t0, event, steel:!!steel, day:1, cash, sel:0, submitted:false,
+  G = { seed, days, cash0:cash, picks, t0, event, steel:!!steel, lev:lev||1, bankrupt:false, day:1, cash, sel:0, submitted:false,
         pos:Object.fromEntries(picks.map(a=>[a.id,{q:0,cost:0}])) };
   document.getElementById('lamps').innerHTML = Array.from({length:days},()=>'<div class="lamp"></div>').join('');
   document.getElementById('brandTag').textContent =
@@ -920,6 +955,20 @@ function renderAll(flash){
     pnlEl.className = 'v '+(pnl>0?'pos':pnl<0?'neg':'flat');
   } else { pnlEl.textContent='—'; pnlEl.className='v flat'; }
   updateTradeButtons();
+  // 레버리지 상태줄 (사용 방에서만)
+  const levRow = document.getElementById('levRow');
+  if ((G.lev||1) > 1){
+    levRow.style.display = 'flex';
+    const pl = document.getElementById('pLev');
+    if (G.bankrupt){ pl.textContent = '💀 파산 (청산 완료)'; pl.className = 'v neg'; }
+    else {
+      const posVal = G.picks.reduce((s,x)=>s + G.pos[x.id].q*px(x), 0);
+      const eq = G.cash + posVal;
+      const expo = eq > 0 ? posVal/eq : 0;
+      pl.textContent = `노출 ${expo.toFixed(2)}x / 한도 ${G.lev}x` + (G.cash < 0 ? ` · 차입 ${fmt(-G.cash)}` : '');
+      pl.className = 'v ' + (expo > G.lev*0.8 ? 'neg' : expo > 1 ? 'pos' : 'flat');
+    }
+  } else levRow.style.display = 'none';
   const nw = getNews(a, curIdx());
   const nEl = document.getElementById('qNews');
   if (nw){ nEl.style.display='block'; nEl.textContent = '📰 당시 소문 — ' + nw; }
@@ -964,16 +1013,23 @@ let orderPct = 50;
 function onPct(v){ orderPct = +v; updateTradeButtons(); }
 function setPct(v){ orderPct = v; document.getElementById('pctSlider').value = v; updateTradeButtons(); }
 function buyQty(){ const a=G.picks[G.sel], c=px(a);
-  const max = Math.floor(G.cash/c); if (!max) return 0;
-  return Math.min(max, Math.max(1, Math.floor(G.cash*orderPct/100/c))); }
+  if (G.bankrupt) return 0;
+  const posVal = G.picks.reduce((s,x)=>s + G.pos[x.id].q*px(x), 0);
+  const budget = Math.max(0, (G.cash + posVal)*(G.lev||1) - posVal);   // 레버리지 1배면 = 현금과 동일
+  const max = Math.floor(budget/c); if (!max) return 0;
+  return Math.min(max, Math.max(1, Math.floor(budget*orderPct/100/c))); }
 function sellQty(){ const a=G.picks[G.sel], p=G.pos[a.id];
-  if (!p.q) return 0;
+  if (G.bankrupt || !p.q) return 0;
   return Math.min(p.q, Math.max(1, Math.round(p.q*orderPct/100))); }
 function updateTradeButtons(){
   if (!G) return;
   document.getElementById('pctLabel').textContent = orderPct + '%';
-  const bq = buyQty(), sq = sellQty();
   const bb = document.getElementById('btnBuy'), bs = document.getElementById('btnSell');
+  if (G.bankrupt){
+    bb.textContent = '💀 파산'; bs.textContent = '💀 파산';
+    bb.disabled = bs.disabled = true; return;
+  }
+  const bq = buyQty(), sq = sellQty();
   bb.textContent = bq ? `매수 ${bq.toLocaleString()}주` : '매수 불가';
   bs.textContent = sq ? `매도 ${sq.toLocaleString()}주` : '매도 불가';
   bb.disabled = !bq || G.submitted;
@@ -998,7 +1054,10 @@ function trade(dir){
 function submitDay(){
   if (MODE==='solo'){
     if (G.day>=G.days) return showResult(null);
-    G.day++; renderAll(true); showRecap();
+    G.day++;
+    showRecap();
+    checkMarginCall();
+    renderAll(true);
     return;
   }
   if (G.submitted) return;
@@ -1014,6 +1073,28 @@ function submitDay(){
     }
   })
     .catch(err => { G.submitted = false; toast('마감 전송 실패 — 다시 눌러주세요'); console.error(err); });
+}
+
+/* ── 마진콜: 하루가 열렸을 때 순자산 0 이하면 전량 청산·파산 ── */
+function checkMarginCall(){
+  if (!G || (G.lev||1) <= 1 || G.bankrupt) return;
+  if (totalAssets() <= 0){
+    G.picks.forEach(a => { G.pos[a.id].q = 0; G.pos[a.id].cost = 0; });
+    G.cash = 0; G.bankrupt = true;
+    toast('💀 증거금 전액 소진 — 강제 청산되었습니다');
+  }
+}
+
+/* ── 상단 랭킹 띠: 이름·순위만 (퍼센트 비공개, 정산 때 전면 공개) ── */
+function updateRankStrip(room){
+  const el = document.getElementById('rankStrip');
+  if (MODE !== 'battle' || !room || !room.players){ el.style.display = 'none'; return; }
+  const ranks = Object.entries(room.players)
+    .map(([pid,p]) => ({pid, name:p.name, total:p.total||0}))
+    .sort((a,b) => b.total - a.total);
+  el.style.display = 'flex';
+  el.innerHTML = ranks.map((r,i) =>
+    `<span class="rk ${r.pid===PID?'me':''} ${i===0?'top':''}">${i===0?'👑 ':''}${i+1}위 ${r.name}</span>`).join('');
 }
 
 /* ── 개장 브리핑: 하루가 열릴 때 전 종목 등락률 5초 공개 ── */
