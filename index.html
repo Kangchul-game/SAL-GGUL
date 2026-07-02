@@ -760,8 +760,10 @@ function renderLobby(room){
   // 참여 링크 & QR: 호스팅된 주소일 때만 생성 가능 (파일로 열면 남이 접속할 주소가 없음)
   const box = document.getElementById('qrBox'), hint = document.getElementById('qrHint');
   const linkBtn = document.getElementById('joinLink');
-  if (!box.dataset.done){
-    box.dataset.done = '1';
+  if (box.dataset.done !== ROOM.code){   // 방 코드 기준: 새 방이면 QR·링크 재생성
+    box.dataset.done = ROOM.code;
+    box.innerHTML = '';                   // 이전 방 QR 제거
+    linkBtn.style.display = 'none';
     if (location.protocol.startsWith('http')){
       const url = location.origin + location.pathname + '?room=' + ROOM.code;
       linkBtn.dataset.url = url;
