@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>주식 타임머신 — 대결전</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{
+  --ink:#0a0d13; --panel:#12161f; --panel2:#181d29; --line:#232a3a;
+  --txt:#e9edf5; --dim:#8b94a7;
+  --up:#ff4d57; --dn:#4d7cff; --amber:#f5b94a;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --sans:'IBM Plex Sans KR',-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--ink);color:var(--txt);font-family:var(--sans)}
+body{max-width:520px;margin:0 auto;min-height:100vh}
+button{font-family:inherit;cursor:pointer;border:none}
+input,select{font-family:inherit}
+.screen{display:none;padding-bottom:110px}
+.screen.show{display:block}
+.pos{color:var(--up)} .neg{color:var(--dn)} .flat{color:var(--dim)}
+
+/* ── 공용 요소 ── */
+.ov-inner{padding:36px 24px 60px}
+.ov-eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.25em;color:var(--amber)}
+h1{font-size:28px;line-height:1.3;margin:12px 0 10px;font-weight:700}
+h1 .amber{color:var(--amber)}
+h2{font-size:16px;margin:24px 0 10px}
+.ov-desc{font-size:13.5px;color:var(--dim);line-height:1.75}
+.notice{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:13px 14px;font-size:12px;color:var(--dim);line-height:1.7;margin:16px 0}
+.notice b{color:var(--txt)}
+.next{width:100%;background:var(--amber);color:#1a1408;border-radius:12px;padding:15px 0;font-size:15.5px;font-weight:700;letter-spacing:.02em;margin-top:10px}
+.next:active{transform:scale(.985)}
+.next:disabled{opacity:.4}
+.ghost{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:14px 0;font-size:14.5px;font-weight:500;margin-top:10px}
+.back{background:none;color:var(--dim);font-size:13px;padding:8px 0;margin-bottom:6px}
+.field{margin:14px 0}
+.field label{display:block;font-size:12px;color:var(--dim);margin-bottom:7px;letter-spacing:.05em}
+.field input,.field textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:13px;font-size:15px;outline:none}
+.field input:focus,.field textarea:focus{border-color:var(--amber)}
+.field textarea{font-family:var(--mono);font-size:11.5px;min-height:150px;resize:vertical}
+.seg{display:flex;gap:7px;flex-wrap:wrap}
+.seg button{flex:1;min-width:70px;background:var(--panel);border:1px solid var(--line);color:var(--dim);border-radius:10px;padding:12px 0;font-size:13.5px;font-weight:500}
+.seg button.on{border-color:var(--amber);color:var(--txt);background:var(--panel2)}
+.code-input{font-family:var(--mono)!important;font-size:22px!important;text-align:center;letter-spacing:.35em;text-transform:uppercase}
+
+/* ── 전광판 헤더 ── */
+.board{background:linear-gradient(#0d1017,#0a0d13);border-bottom:1px solid var(--line);padding:14px 16px 12px;position:sticky;top:0;z-index:20}
+.board-top{display:flex;justify-content:space-between;align-items:baseline}
+.brand{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--amber)}
+.brand::after{content:'▮';animation:blink 1.1s steps(1) infinite;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
+.day-lamps{display:flex;gap:4px;margin-top:10px}
+.lamp{flex:1;height:5px;border-radius:2px;background:#1c2230;transition:background .4s}
+.lamp.on{background:var(--amber);box-shadow:0 0 6px rgba(245,185,74,.55)}
+.board-total{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px}
+.board-total .lbl{font-size:11px;color:var(--dim);letter-spacing:.1em}
+.board-total .val{font-family:var(--mono);font-size:24px;font-weight:700}
+.board-total .sub{font-family:var(--mono);font-size:13px;text-align:right}
+
+/* ── 게임 카드류 ── */
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 16px 4px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);color:var(--dim);padding:8px 12px;border-radius:10px;font-size:12.5px;font-weight:500;display:flex;flex-direction:column;gap:2px;min-width:92px;text-align:left}
+.tab .t-chg{font-family:var(--mono);font-size:11px}
+.tab.active{border-color:var(--amber);color:var(--txt);background:var(--panel2)}
+.tab .hold-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--amber);margin-left:4px;vertical-align:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:10px 16px;padding:14px}
+.quote{display:flex;justify-content:space-between;align-items:flex-start}
+.quote .name{font-size:15px;font-weight:700}
+.quote .cat{font-size:11px;color:var(--dim);margin-top:2px}
+.quote .px{font-family:var(--mono);font-size:22px;font-weight:700;text-align:right}
+.quote .chg{font-family:var(--mono);font-size:12.5px;text-align:right;margin-top:2px}
+.flash-up{animation:fup .7s} .flash-dn{animation:fdn .7s}
+@keyframes fup{0%{color:var(--up);text-shadow:0 0 12px rgba(255,77,87,.6)}}
+@keyframes fdn{0%{color:var(--dn);text-shadow:0 0 12px rgba(77,124,255,.6)}}
+canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
+.chart-note{font-size:10.5px;color:var(--dim);margin-top:6px;text-align:right}
+.row{display:flex;justify-content:space-between;font-size:13px;padding:5px 0}
+.row .k{color:var(--dim)} .row .v{font-family:var(--mono)}
+.order{display:flex;gap:8px;margin-top:10px}
+.qty-box{flex:1;display:flex;align-items:center;background:var(--ink);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.qty-box input{flex:1;width:40px;background:none;border:none;color:var(--txt);font-family:var(--mono);font-size:16px;text-align:center;padding:10px 0;outline:none}
+.qty-btn{background:none;color:var(--dim);font-size:18px;padding:10px 14px}
+.quick{display:flex;gap:6px;margin-top:8px}
+.quick button{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:8px;padding:7px 0;font-size:11.5px}
+.trade{display:flex;gap:8px;margin-top:10px}
+.trade button{flex:1;border-radius:10px;padding:13px 0;font-size:14.5px;font-weight:700;color:#fff}
+.btn-buy{background:var(--up)} .btn-sell{background:var(--dn)}
+.trade button:disabled{opacity:.35}
+.footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;background:linear-gradient(transparent,var(--ink) 30%);padding:18px 16px 20px;z-index:30}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:120px;background:#000c;border:1px solid var(--line);padding:9px 16px;border-radius:20px;font-size:12.5px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:200;white-space:nowrap}
+.toast.show{opacity:1}
+
+/* ── 로비 / 대기 / 순위 ── */
+.room-code{font-family:var(--mono);font-size:38px;font-weight:700;letter-spacing:.3em;text-align:center;color:var(--amber);margin:14px 0 4px}
+.room-sub{text-align:center;font-size:12px;color:var(--dim)}
+#qrBox{display:flex;justify-content:center;margin:18px 0;min-height:0}
+#qrBox img,#qrBox canvas{border:8px solid #fff;border-radius:10px}
+.plist{margin:16px 0}
+.pl{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin:7px 0;font-size:14px}
+.pl .who{display:flex;align-items:center;gap:9px}
+.pl .dot{width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.pl .dot.wait{background:#3a4256;box-shadow:none}
+.pl .stat{font-family:var(--mono);font-size:12.5px}
+.pl.me{border-color:var(--amber)}
+.crown{font-size:16px}
+.wait-pulse{font-family:var(--mono);text-align:center;color:var(--dim);font-size:12px;letter-spacing:.2em;margin:20px 0;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.rank{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:8px 0}
+.rank.first{border-color:var(--amber);background:linear-gradient(90deg,rgba(245,185,74,.09),var(--panel))}
+.rank .no{font-family:var(--mono);font-size:15px;color:var(--dim);width:26px;text-align:center}
+.rank .nm{flex:1;font-size:14.5px;font-weight:700}
+.rank .pf{font-family:var(--mono);font-size:15px;font-weight:700;text-align:right}
+.rank .amt{font-family:var(--mono);font-size:11px;color:var(--dim);text-align:right}
+.result-total{text-align:center;margin:26px 0}
+.result-total .big{font-family:var(--mono);font-size:40px;font-weight:700}
+.result-total .cap{font-size:12px;color:var(--dim);margin-top:6px}
+.rv-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin:8px 0}
+.rv-head{display:flex;justify-content:space-between;font-size:13.5px;font-weight:700}
+.rv-real{font-size:11px;color:var(--amber);margin-top:3px}
+.rv-sub{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-top:5px;font-family:var(--mono)}
+.rv-perf{font-family:var(--mono);font-size:12.5px}
+.guide-step{display:flex;gap:13px;padding:13px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.7}
+.guide-step .no{font-family:var(--mono);color:var(--amber);font-size:12px;padding-top:2px;flex-shrink:0}
+.guide-step code{font-family:var(--mono);background:var(--panel2);padding:1px 6px;border-radius:5px;font-size:11.5px;color:var(--amber)}
+.rules{margin:18px 0;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+
+<!-- ══════════ 홈 ══════════ -->
+<div class="screen show" id="sHome">
+  <div class="ov-inner">
+    <div class="ov-eyebrow">STOCK TIME MACHINE · BATTLE</div>
+    <h1>과거의 어느 날로 떨어진<br><span class="amber">트레이더들의 생존 대결</span></h1>
+    <p class="ov-desc">2006–2025년 사이 무작위 시점, 정체를 숨긴 종목 7개(주식 4·코인 3). 같은 차트를 보고 누가 더 버는지 겨룹니다. 날짜와 실명은 정산 때 공개됩니다.</p>
+    <div style="margin-top:26px">
+      <button class="next" onclick="goSetup('battle-host')">⚔ 대결 방 만들기</button>
+      <button class="ghost" onclick="goSetup('battle-join')">🔑 코드로 참가하기</button>
+      <button class="ghost" onclick="goSetup('solo')">🕹 혼자 연습하기</button>
+      <button class="ghost" id="btnResume" style="display:none" onclick="resumeRoom()">↻ 진행 중이던 방으로 복귀</button>
+    </div>
+    <div class="notice"><b>데이터 안내</b> — 종목의 큰 흐름(폭락·랠리)은 실제 역사적 가격 지점을 따르되, 일 단위 시세는 실제 변동성 수준으로 재구성한 <b>근사치</b>입니다. 종목 가명은 판마다 무작위로 바뀌며 실명은 정산 때 공개됩니다. 미국 주식 환율 1,300원 고정, 코인은 소수점 수량을 1주로 환산(단위는 종목 설명에 표기)하며 주말 거래는 생략합니다. 수수료 없음.</div>
+    <button class="back" onclick="show('sFbGuide')" style="width:100%;text-align:center">⚙ Firebase 연결 설정</button>
+  </div>
+</div>
+
+<!-- ══════════ Firebase 설정 가이드 ══════════ -->
+<div class="screen" id="sFbGuide">
+  <div class="ov-inner">
+    <button class="back" onclick="show('sHome')">← 홈으로</button>
+    <div class="ov-eyebrow">SETUP</div>
+    <h1>대결 서버 연결하기</h1>
+    <p class="ov-desc">대결 모드는 참가자들의 데이터를 주고받을 서버가 필요합니다. 구글 Firebase 무료 플랜이면 충분하며, 설정은 한 번만 하면 됩니다 (약 10분).</p>
+    <h2>1단계 — Firebase 프로젝트 만들기</h2>
+    <div class="guide-step"><span class="no">01</span><span><code>console.firebase.google.com</code> 접속 → 구글 로그인 → <b>프로젝트 만들기</b> (이름 자유, 애널리틱스는 꺼도 됨)</span></div>
+    <div class="guide-step"><span class="no">02</span><span>왼쪽 메뉴 <b>Databases &amp; Storage → Realtime Database</b> (안 보이면 상단 검색창에 <code>Realtime Database</code> 입력, 또는 <code>console.firebase.google.com/project/_/database</code> 직접 접속) → <b>데이터베이스 만들기</b> → 위치 <code>asia-southeast1</code> → <b>테스트 모드</b>로 시작</span></div>
+    <div class="guide-step"><span class="no">03</span><span>테스트 모드는 30일 후 잠기므로, Database의 <b>규칙</b> 탭에서 아래로 교체 후 <b>게시</b>:<br><code>{"rules":{"rooms":{".read":true,".write":true}}}</code><br><span style="color:var(--dim)">⚠ 이 규칙은 누구나 rooms에 쓸 수 있는 공개 설정입니다. 이 게임 전용 프로젝트로만 쓰세요.</span></span></div>
+    <div class="guide-step"><span class="no">04</span><span>⚙ <b>프로젝트 설정 → 내 앱 → 웹(&lt;/&gt;) 앱 추가</b> → 앱 등록 → 화면에 나오는 <code>firebaseConfig = { ... }</code> 코드 전체를 복사</span></div>
+    <h2>2단계 — 아래에 붙여넣기</h2>
+    <div class="field">
+      <textarea id="fbConfigInput" placeholder='const firebaseConfig = {
+  apiKey: "AIza...",
+  authDomain: "xxx.firebaseapp.com",
+  databaseURL: "https://xxx-default-rtdb...firebasedatabase.app",
+  projectId: "xxx",
+  ...
+};
+→ 이 형태 그대로 통째로 붙여넣으면 자동 인식합니다'></textarea>
+    </div>
+    <button class="next" onclick="saveFbConfig()">저장하고 연결 테스트</button>
+    <div id="fbStatus" class="notice" style="display:none"></div>
+    <div class="notice"><b>참가자 설정 생략하기</b> — 이 설정은 방장 1명만 하면 됩니다. 파일 코드의 <code>EMBEDDED_FB_CONFIG = null</code> 자리에 config를 붙여넣어 배포하면, 파일을 받는 사람은 아무 설정 없이 바로 참가합니다.</div>
+    <h2>3단계 — 친구가 QR로 접속하려면 (호스팅)</h2>
+    <p class="ov-desc">이 HTML 파일이 대장 폰에만 있으면 남이 열 수 없습니다. 무료 호스팅에 올리면 QR 한 장으로 누구나 접속합니다.</p>
+    <div class="guide-step"><span class="no">A</span><span><b>Netlify Drop</b> (가장 쉬움): <code>app.netlify.com/drop</code>에 이 파일을 드래그 → 즉시 주소 발급. 파일명은 <code>index.html</code>로 바꿔서 올리세요.</span></div>
+    <div class="guide-step"><span class="no">B</span><span><b>GitHub Pages</b>: 저장소에 <code>index.html</code>로 올리고 Settings → Pages 활성화.</span></div>
+    <div class="notice">호스팅 없이도 <b>각자 이 파일을 받아서 열고, 방 코드를 직접 입력</b>하면 대결이 됩니다. QR 자동입장만 호스팅이 필요합니다.</div>
+  </div>
+</div>
+
+<!-- ══════════ 방 설정 (호스트/솔로 공용) ══════════ -->
+<div class="screen" id="sConfig">
+  <div class="ov-inner">
+    <button class="back" onclick="show('sHome')">← 홈으로</button>
+    <div class="ov-eyebrow" id="cfgEyebrow">HOST</div>
+    <h1 id="cfgTitle">대결 규칙 정하기</h1>
+    <div class="field" id="nickField"><label>닉네임</label><input id="nick" maxlength="10" placeholder="예: 여의도늑대"></div>
+    <div class="field"><label>시작 자본금</label>
+      <div class="seg" id="segCash">
+        <button data-v="10000000" class="on">1천만</button>
+        <button data-v="50000000">5천만</button>
+        <button data-v="100000000">1억</button>
+      </div>
+    </div>
+    <div class="field"><label>진행 일수 (거래일)</label>
+      <div class="seg" id="segDays">
+        <button data-v="5">5일</button>
+        <button data-v="10" class="on">10일</button>
+        <button data-v="15">15일</button>
+        <button data-v="20">20일</button>
+      </div>
+    </div>
+    <div class="field"><label>게임 모드</label>
+      <div class="seg" id="segMode">
+        <button data-v="0" class="on">일반</button>
+        <button data-v="1">🔥 강철의 심장</button>
+      </div>
+      <div style="font-size:11px;color:var(--dim);margin-top:7px;line-height:1.6">강철의 심장: 리먼 파산, 코인 광풍, 코로나 폭락 같은 역사적 급변 사건이 <b style="color:var(--txt)">반드시 진행 기간 안에 포함</b>됩니다. 어떤 사건인지는 정산 때 공개.</div>
+    </div>
+    <button class="next" id="btnCfgGo" onclick="confirmConfig()">방 만들기</button>
+  </div>
+</div>
+
+<!-- ══════════ 참가 ══════════ -->
+<div class="screen" id="sJoin">
+  <div class="ov-inner">
+    <button class="back" onclick="show('sHome')">← 홈으로</button>
+    <div class="ov-eyebrow">JOIN</div>
+    <h1>방 코드 입력</h1>
+    <div class="field"><label>닉네임</label><input id="joinNick" maxlength="10" placeholder="예: 강남불개미"></div>
+    <div class="field"><label>방 코드 (4자리)</label><input id="joinCode" class="code-input" maxlength="4" placeholder="○○○○"></div>
+    <button class="next" onclick="joinRoom()">입장하기</button>
+  </div>
+</div>
+
+<!-- ══════════ 로비 ══════════ -->
+<div class="screen" id="sLobby">
+  <div class="ov-inner">
+    <div class="ov-eyebrow">LOBBY</div>
+    <h1 id="lobbyTitle">참가자 대기 중</h1>
+    <div class="room-code" id="lobbyCode">····</div>
+    <div class="room-sub" id="lobbyRule">—</div>
+    <div id="qrBox"></div>
+    <div class="room-sub" id="qrHint"></div>
+    <div class="plist" id="lobbyList"></div>
+    <button class="next" id="btnStart" style="display:none" onclick="hostStart()">전원 모였으면 시작 ⚔</button>
+    <div class="wait-pulse" id="lobbyWait" style="display:none">HOST가 시작하기를 기다리는 중···</div>
+    <button class="ghost" onclick="leaveRoom()">방 나가기</button>
+  </div>
+</div>
+
+<!-- ══════════ 게임 ══════════ -->
+<div class="screen" id="sGame">
+  <div class="board">
+    <div class="board-top">
+      <span class="brand" id="brandTag">TIME MACHINE</span>
+      <span style="font-family:var(--mono);font-size:12px;color:var(--dim)" id="dayLabel">DAY 1</span>
+    </div>
+    <div class="day-lamps" id="lamps"></div>
+    <div class="board-total">
+      <div><div class="lbl">총 자산</div><div class="val" id="totalVal">—</div></div>
+      <div class="sub"><div id="totalChg" class="flat">—</div><div style="color:var(--dim);font-size:11px;margin-top:2px">현금 <span id="cashVal">—</span></div></div>
+    </div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="card">
+    <div class="quote">
+      <div><div class="name" id="qName">—</div><div class="cat" id="qCat">—</div></div>
+      <div><div class="px" id="qPx">—</div><div class="chg" id="qChg">—</div></div>
+    </div>
+    <canvas class="chart" id="chart"></canvas>
+    <div class="chart-note">과거 20일 + 진행 구간 · 날짜/실명 비공개</div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="k">보유 수량</span><span class="v" id="pQty">0주</span></div>
+    <div class="row"><span class="k">평균 단가</span><span class="v" id="pAvg">—</span></div>
+    <div class="row"><span class="k">평가 손익</span><span class="v" id="pPnl">—</span></div>
+    <div class="order">
+      <div class="qty-box">
+        <button class="qty-btn" onclick="bumpQty(-1)">−</button>
+        <input type="number" id="qty" value="1" min="1" inputmode="numeric">
+        <button class="qty-btn" onclick="bumpQty(1)">＋</button>
+      </div>
+    </div>
+    <div class="quick">
+      <button onclick="setQty(10)">10주</button>
+      <button onclick="setQty('half')">현금 50%</button>
+      <button onclick="setQty('max')">최대 매수</button>
+      <button onclick="setQty('all')">보유 전량</button>
+    </div>
+    <div class="trade">
+      <button class="btn-buy" id="btnBuy" onclick="trade(1)">매수</button>
+      <button class="btn-sell" id="btnSell" onclick="trade(-1)">매도</button>
+    </div>
+  </div>
+  <div class="footer"><button class="next" id="btnNext" onclick="submitDay()">오늘 장 마감 →</button></div>
+</div>
+
+<!-- ══════════ 동기화 대기 ══════════ -->
+<div class="screen" id="sWait">
+  <div class="ov-inner">
+    <div class="ov-eyebrow">SYNC</div>
+    <h1 id="waitTitle">DAY 1 마감</h1>
+    <p class="ov-desc">전원이 장을 마감하면 다음 날이 열립니다. 마감한 사람의 현재 자산이 먼저 공개됩니다.</p>
+    <div class="plist" id="waitList"></div>
+    <div class="wait-pulse">WAITING FOR TRADERS···</div>
+  </div>
+</div>
+
+<!-- ══════════ 결과 ══════════ -->
+<div class="screen" id="sResult">
+  <div class="ov-inner">
+    <div class="ov-eyebrow">SETTLEMENT</div>
+    <h1 id="rTitle">정산</h1>
+    <div id="rBattle"></div>
+    <div class="result-total" id="rMine"></div>
+    <div class="notice" id="rDate"></div>
+    <h2>종목 실명 공개</h2>
+    <div id="rList"></div>
+    <div class="notice"><b>다시 한 번:</b> 일 단위 시세는 실제 역사적 앵커 사이를 통계적으로 재구성한 근사치이며, 실제 당시 종가와 다를 수 있습니다.</div>
+    <button class="next" onclick="location.search ? location.href=location.pathname : resetToHome()">홈으로</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ════════════════════════════════════════════
+   0) 안전한 로컬 저장 (미지원 환경 대비 가드)
+   ════════════════════════════════════════════ */
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} },
+};
+
+/* ════════════════════════════════════════════
+   1) 거래일 달력 (2006-01-02 ~ 2025-12-31, 주말 제외)
+   ════════════════════════════════════════════ */
+const DATES = (() => {
+  const out = [], d = new Date(2006,0,2), end = new Date(2025,11,31);
+  while (d <= end){ const w = d.getDay(); if (w!==0 && w!==6) out.push(new Date(d)); d.setDate(d.getDate()+1); }
+  return out;
+})();
+const idxOfDate = (y,m,d=1) => {   // 해당 날짜(이후 첫 거래일) 인덱스
+  for (let i=0;i<DATES.length;i++){
+    const t = DATES[i];
+    if (t.getFullYear()>y || (t.getFullYear()===y && (t.getMonth()+1>m ||
+        (t.getMonth()+1===m && t.getDate()>=d)))) return i;
+  }
+  return DATES.length-1;
+};
+const idxOfMonth = (y,m) => idxOfDate(y,m,1);
+
+/* ════════════════════════════════════════════
+   2) 자산 정의 — alias(가명)로 표시, real(실명)은 정산 때만
+      앵커 = 실제 역사적 가격 지점(근사) [연,월,가격]
+   ════════════════════════════════════════════ */
+const ASSETS = [
+ {id:'SS', aliases:['몬스터전자','거인전자','한빛전자','백두전자'],   real:'삼성전자',            cat:'한국 주식',            vol:.017, unit:1, anchors:[
+   [2006,1,13200],[2007,11,11500],[2008,10,9000],[2010,6,16000],[2013,1,30000],[2015,8,22500],
+   [2016,12,36000],[2017,11,56000],[2019,1,38000],[2020,1,60000],[2020,3,43000],[2021,1,91000],
+   [2021,12,78000],[2022,9,53000],[2023,12,78000],[2024,7,87000],[2024,11,50500],[2025,6,60000],
+   [2025,11,101000],[2025,12,95000]]},
+ {id:'HX', aliases:['번개반도체','천둥반도체','섬광반도체','용광로칩스'],   real:'SK하이닉스',          cat:'한국 주식',            vol:.026, unit:1, anchors:[
+   [2006,1,34000],[2008,11,6600],[2010,4,26000],[2012,7,21000],[2014,10,46000],[2016,5,28000],
+   [2018,5,90000],[2019,1,60000],[2020,3,66000],[2021,2,140000],[2022,9,82000],[2023,12,140000],
+   [2024,7,240000],[2024,9,152000],[2025,3,200000],[2025,7,270000],[2025,11,550000],[2025,12,480000]]},
+ {id:'NV', aliases:['초록검색','네모포털','클릭월드','두루미포털'],     real:'NAVER',               cat:'한국 주식',            vol:.022, unit:1, anchors:[
+   [2014,1,140000],[2015,9,110000],[2017,7,160000],[2018,10,118000],[2020,3,145000],[2020,9,300000],
+   [2021,7,450000],[2022,10,165000],[2023,8,230000],[2024,6,168000],[2025,2,220000],[2025,11,250000]]},
+ {id:'HD', aliases:['한강모터스','질주모터스','천리마자동차','바퀴왕모터스'],   real:'현대차',              cat:'한국 주식',            vol:.019, unit:1, anchors:[
+   [2006,1,68000],[2008,11,39000],[2011,5,230000],[2012,4,268000],[2014,9,198000],[2015,12,150000],
+   [2018,12,120000],[2020,3,69000],[2021,1,250000],[2022,7,182000],[2023,6,205000],[2024,6,288000],
+   [2024,12,220000],[2025,8,212000],[2025,12,235000]]},
+ {id:'AA', aliases:['사과테크','열매전자','은빛기기','조약돌테크'],     real:'애플 (AAPL)',         cat:'미국 주식(×1,300원)',  vol:.018, unit:1300, anchors:[
+   [2006,1,2.7],[2007,12,7.1],[2009,1,3.2],[2012,9,25],[2013,4,14.5],[2015,7,32],[2016,5,23],
+   [2018,10,55],[2019,1,38],[2020,2,80],[2020,3,57],[2021,12,180],[2022,12,130],[2023,7,195],
+   [2024,4,167],[2024,12,250],[2025,4,192],[2025,12,270]]},
+ {id:'TS', aliases:['화성모터스','전기질주모터스','로켓카컴퍼니','번개모빌리티'],   real:'테슬라 (TSLA)',       cat:'미국 주식(×1,300원)',  vol:.036, unit:1300, anchors:[
+   [2010,7,1.6],[2013,1,2.3],[2014,9,19],[2016,2,10],[2019,6,12],[2020,2,60],[2020,3,24],
+   [2020,12,235],[2021,11,410],[2022,12,110],[2023,7,280],[2024,4,145],[2024,12,480],
+   [2025,3,225],[2025,9,440],[2025,12,430]]},
+ {id:'MS', aliases:['창문소프트','네모소프트','구름오피스','격자소프트'],   real:'마이크로소프트 (MSFT)',cat:'미국 주식(×1,300원)', vol:.015, unit:1300, anchors:[
+   [2006,1,27],[2009,3,16],[2012,6,30],[2014,11,48],[2016,10,60],[2018,9,113],[2020,2,188],
+   [2020,3,137],[2021,11,340],[2022,10,222],[2023,7,340],[2024,7,462],[2025,1,420],
+   [2025,7,505],[2025,12,480]]},
+ {id:'ND', aliases:['그래픽제국','픽셀왕국','초록칩스','두뇌반도체'],   real:'엔비디아 (NVDA)',     cat:'미국 주식(×1,300원)',  vol:.030, unit:1300, anchors:[
+   [2006,1,.30],[2007,10,.95],[2008,11,.15],[2015,1,.50],[2016,12,2.6],[2018,9,7.0],[2019,1,3.4],
+   [2020,3,4.9],[2021,11,33],[2022,10,11],[2023,5,38],[2024,3,90],[2024,6,132],[2024,8,102],
+   [2025,1,118],[2025,10,200],[2025,12,182]]},
+ {id:'AM', aliases:['정글상사','열대상사','만물상점','큰강유통'],     real:'아마존 (AMZN)',       cat:'미국 주식(×1,300원)',  vol:.021, unit:1300, anchors:[
+   [2006,1,2.3],[2008,11,2.1],[2010,10,7.8],[2013,12,19],[2015,12,33],[2018,9,100],[2018,12,68],
+   [2020,3,95],[2020,9,160],[2021,7,185],[2022,12,84],[2023,8,135],[2024,11,210],
+   [2025,2,238],[2025,8,222],[2025,12,235]]},
+ {id:'BT', aliases:['황금코인','대왕코인','왕관코인','다이아코인'],     real:'비트코인 (BTC)',      cat:'코인 · 1주=0.001개(×1,300원)', vol:.040, unit:1.3, anchors:[
+   [2013,1,13],[2013,12,750],[2015,1,220],[2016,6,650],[2017,12,19000],[2018,12,3700],
+   [2019,6,11000],[2020,3,5000],[2021,4,63000],[2021,7,31000],[2021,11,67000],[2022,11,16000],
+   [2023,10,30000],[2024,3,70000],[2024,9,58000],[2024,12,106000],[2025,4,80000],
+   [2025,10,120000],[2025,12,88000]]},
+ {id:'ET', aliases:['펭귄코인','수정코인','에메랄드코인','유리코인'],     real:'이더리움 (ETH)',      cat:'코인 · 1주=0.01개(×1,300원)', vol:.050, unit:13, anchors:[
+   [2016,1,1],[2016,6,14],[2017,1,10],[2017,6,300],[2018,1,1300],[2018,12,85],
+   [2020,3,110],[2021,5,4000],[2021,7,1900],[2021,11,4800],[2022,6,1000],[2023,4,2000],
+   [2024,3,4000],[2024,10,2400],[2024,12,3700],[2025,4,1500],[2025,8,4700],[2025,12,3000]]},
+ {id:'DG', aliases:['감자코인','고구마코인','옥수수코인','붕어빵코인'],     real:'도지코인 (DOGE)',     cat:'코인 · 1주=100개(×1,300원)', vol:.070, unit:130000, anchors:[
+   [2017,1,.0002],[2018,1,.012],[2018,12,.002],[2020,3,.0015],[2021,1,.008],[2021,5,.68],
+   [2021,12,.17],[2022,6,.06],[2023,12,.09],[2024,11,.42],[2025,1,.33],[2025,4,.15],
+   [2025,12,.15]]},
+ {id:'SL', aliases:['고래코인','상어코인','파도코인','심해코인'],     real:'솔라나 (SOL)',        cat:'코인 · 1주=1개(×1,300원)', vol:.070, unit:1300, anchors:[
+   [2020,4,.8],[2021,1,3.5],[2021,5,45],[2021,7,30],[2021,11,250],[2022,12,10],
+   [2023,12,100],[2024,3,190],[2024,11,240],[2025,1,260],[2025,4,105],[2025,9,235],
+   [2025,12,135]]},
+ {id:'XR', aliases:['구름코인','안개코인','솜사탕코인','비눗방울코인'],     real:'리플 (XRP)',          cat:'코인 · 1주=10개(×1,300원)', vol:.060, unit:13000, anchors:[
+   [2014,1,.025],[2015,6,.01],[2017,1,.006],[2018,1,3.0],[2018,12,.35],[2020,3,.14],
+   [2021,4,1.6],[2021,12,.85],[2022,12,.35],[2024,10,.55],[2025,1,3.2],[2025,7,3.5],
+   [2025,12,2.0]]},
+ {id:'LN', aliases:['은하수코인','오로라코인','무지개코인','솜털코인'], real:'루나 (LUNA)',        cat:'코인 · 1주=1개(×1,300원)', vol:.080, unit:1300, anchors:[
+   [2019,8,1.2],[2020,3,.2],[2020,9,.35],[2021,1,.65],[2021,3,18],[2021,5,16],
+   [2021,7,6],[2021,12,85],[2022,4,116,5],[2022,5,64,6],[2022,5,.3,13],[2022,6,.0005]]},
+ {id:'SB', aliases:['도토리코인','솜뭉치코인','방울코인','콩알코인'], real:'시바이누 (SHIB)',    cat:'코인 · 1주=100만개(×1,300원)', vol:.090, unit:1300000000, anchors:[
+   [2021,1,.00000002],[2021,5,.000035],[2021,7,.000006],[2021,10,.00008],[2022,6,.00001],
+   [2023,6,.0000075],[2024,3,.000033],[2024,8,.000013],[2024,12,.000022],[2025,4,.000012],
+   [2025,12,.0000085]]},
+ {id:'PP', aliases:['젤리코인','슬라임코인','물방울코인','초록별코인'], real:'페페 (PEPE)',        cat:'코인 · 1주=1000만개(×1,300원)', vol:.100, unit:13000000000, anchors:[
+   [2023,4,.00000008],[2023,5,.0000035],[2023,9,.0000008],[2024,3,.000008],[2024,5,.00001],
+   [2024,8,.0000065],[2024,12,.000024],[2025,1,.000014],[2025,4,.000006],[2025,12,.0000045]]},
+];
+
+/* ════════════════════════════════════════════
+   3) 시드 고정 결정론 생성 — 대결 공정성의 핵심
+      같은 seed → 모든 참가자가 완전히 동일한 시세/종목/기간
+   ════════════════════════════════════════════ */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeGauss(rng){ return () => {
+  let u=0,v=0; while(!u)u=rng(); while(!v)v=rng();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+};}
+function buildSeries(a, seed){
+  const g = makeGauss(mulberry32((seed*7919 + a.id.charCodeAt(0)*104729 + a.id.charCodeAt(1)*31) | 0));
+  const pts = a.anchors.map(([y,m,p,d]) => [idxOfDate(y,m,d||1), Math.log(p)]);
+  const s = new Array(DATES.length).fill(null);
+  for (let k=0;k<pts.length-1;k++){
+    const [i0,l0]=pts[k],[i1,l1]=pts[k+1],N=i1-i0;
+    const walk=[0]; for(let i=1;i<=N;i++) walk.push(walk[i-1]+g()*a.vol);
+    for(let i=0;i<=N;i++){ const t=i/N; s[i0+i]=Math.exp(l0+t*(l1-l0)+(walk[i]-t*walk[N])); }
+  }
+  a.first = pts[0][0]; a.last = pts[pts.length-1][0];
+  return s;
+}
+// 시드 하나로 게임 전체(시세·종목 7개·시작일)를 재현
+/* 강철의 심장 모드용 역사적 급변 사건 (기간 경계 월은 실제 역사에 근거한 근사 구분)
+   must: 사건의 주인공 — 반드시 포함 / focus: 관련 종목 — 우선 포함 */
+const EVENTS = [
+ {name:'서브프라임 균열 — 대세 하락의 시작', from:[2007,10], to:[2008,3],  must:[],     focus:['HX','SS','AA']},
+ {name:'리먼 브라더스 파산 — 글로벌 금융위기', from:[2008,9], to:[2008,12], must:['HX'], focus:['SS','AA']},
+ {name:'금융위기 바닥, 극적 반등',            from:[2009,3],  to:[2009,7],  must:[],     focus:['HX','AM','AA']},
+ {name:'미국 신용등급 강등 쇼크',              from:[2011,8],  to:[2011,10], must:[],     focus:['HD','SS','AA']},
+ {name:'코인 대광풍 — 버블 팽창',              from:[2017,9],  to:[2018,1],  must:['BT'], focus:['ET','XR']},
+ {name:'코인 버블 대붕괴',                     from:[2018,1],  to:[2018,4],  must:['BT'], focus:['ET','XR']},
+ {name:'미·중 무역전쟁 급락장',                from:[2018,10], to:[2018,12], must:[],     focus:['AA','ND','SS']},
+ {name:'코로나 대폭락',                        from:[2020,2],  to:[2020,4],  must:[],     focus:['TS','AA','HD']},
+ {name:'코로나 V자 반등 폭등장',               from:[2020,4],  to:[2020,8],  must:[],     focus:['TS','AM','ND']},
+ {name:'유동성 대불장',                        from:[2020,11], to:[2021,2],  must:['BT'], focus:['TS','HX']},
+ {name:'밈코인 광풍과 1차 붕괴',               from:[2021,4],  to:[2021,6],  must:['DG'], focus:['BT','SB']},
+ {name:'역대 고점, 붕괴의 시작',               from:[2021,11], to:[2022,1],  must:[],     focus:['ND','BT','ET']},
+ {name:'인플레이션 쇼크와 루나 사태',          from:[2022,4],  to:[2022,6],  must:['LN'], focus:['BT','ET']},
+ {name:'약세장 바닥 (FTX 파산)',               from:[2022,9],  to:[2022,11], must:['SL'], focus:['BT','ET']},
+ {name:'엔 캐리 청산 블랙먼데이',              from:[2024,7],  to:[2024,8],  must:[],     focus:['HX','ND','AA']},
+ {name:'대선 랠리 — 비트코인 10만 돌파',       from:[2024,11], to:[2025,1],  must:['BT'], focus:['XR','PP']},
+ {name:'관세 쇼크 폭락장',                     from:[2025,3],  to:[2025,5],  must:[],     focus:['AA','TS','ND']},
+ {name:'AI 랠리 정점과 연말 급락',             from:[2025,10], to:[2025,12], must:['ND'], focus:['HX','BT']},
+];
+const monthEndIdx = (y,m) =>
+  (y===2025 && m===12) ? DATES.length-1 : idxOfMonth(m===12 ? y+1 : y, m===12 ? 1 : m+1) - 1;
+
+function buildGameFromSeed(seed, days, steel){
+  ASSETS.forEach(a => a.series = buildSeries(a, seed));
+  // 판마다 바뀌는 랜덤 가명: 시드 기반이라 대결 참가자 전원 동일 (풀은 종목 간 중복 없음 → 충돌 불가)
+  ASSETS.forEach((a,i) => {
+    const r = mulberry32((seed*131 + i*9973) | 0)();
+    a.alias = a.aliases[Math.floor(r * a.aliases.length)];
+  });
+  const rng = mulberry32(seed);
+  const shuffled = arr => { const p=[...arr];
+    for (let i=p.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [p[i],p[j]]=[p[j],p[i]]; }
+    return p; };
+  const isCoin = a => a.cat.startsWith('코인');
+  const STOCKS = ASSETS.filter(a=>!isCoin(a)), COINS = ASSETS.filter(isCoin);
+
+  if (steel){
+    // 1) 사건 추첨 → 2) 그 시기에 존재하는 종목만 후보 → 3) 주인공 필수 + 관련 종목 우선 →
+    // 4) 주식4·코인3 비율로 채움(코인 탄생 전 시대는 주식으로 보충) → 5) 사건 기간이 반드시 겹치는 시작일
+    const ev  = EVENTS[Math.floor(rng()*EVENTS.length)];
+    const evS = idxOfMonth(ev.from[0], ev.from[1]);
+    const evE = monthEndIdx(ev.to[0], ev.to[1]);
+    const eLo = evS - (days-1), eHi = evE;                       // 이 범위의 t0는 사건과 반드시 겹침
+    const eligible = ASSETS.filter(a =>
+      Math.max(a.first + CTX, eLo) <= Math.min(a.last - (days-1), eHi));
+    const must  = eligible.filter(a => (ev.must||[]).includes(a.id));            // 주인공: 무조건 포함
+    const focus = shuffled(eligible.filter(a => ev.focus.includes(a.id) && !must.includes(a)))
+                    .slice(0, Math.max(0, 2 - must.length));
+    let picks = [...must, ...focus];
+    const fill = (pool, target, typeIsCoin) => {
+      const have = picks.filter(a => isCoin(a) === typeIsCoin).length;
+      picks = picks.concat(shuffled(pool.filter(a => !picks.includes(a))).slice(0, Math.max(0, target - have)));
+    };
+    fill(eligible.filter(isCoin), 3, true);                      // 코인 3개 목표
+    fill(eligible.filter(a=>!isCoin(a)), 4, false);              // 주식 4개 목표
+    if (picks.length < 7)                                        // 코인 없던 시대 등: 남는 자리 보충
+      picks = picks.concat(shuffled(eligible.filter(a => !picks.includes(a))).slice(0, 7 - picks.length));
+    picks = shuffled(picks);                                     // 순서도 섞어 주인공 티 제거
+    const lo = Math.max(eLo, ...picks.map(a => a.first + CTX));
+    const hi = Math.min(eHi, ...picks.map(a => a.last - (days-1)));
+    const t0 = lo + Math.floor(rng()*(hi - lo + 1));
+    return { picks, t0, event: ev };
+  }
+
+  // 일반 모드: 주식 4 + 코인 3. 공존 불가 조합(예: 루나×페페)은 자동 재추첨 — 시드 기반이라 전원 동일
+  let picks, lo, hi, guard = 0;
+  do {
+    picks = shuffled([...shuffled(STOCKS).slice(0,4), ...shuffled(COINS).slice(0,3)]);
+    lo = Math.max(...picks.map(a=>a.first)) + CTX;
+    hi = Math.min(...picks.map(a=>a.last)) - (days-1);
+  } while (lo > hi && ++guard < 100);
+  const t0 = lo + Math.floor(rng()*(hi-lo));
+  return { picks, t0, event: null };
+}
+const priceKRW = (a,idx) => Math.max(1, Math.round(a.series[idx]*a.unit));
+
+/* ════════════════════════════════════════════
+   4) 전역 상태
+   ════════════════════════════════════════════ */
+const CTX = 20;
+const fmt  = n => '₩' + Math.round(n).toLocaleString('ko-KR');
+const fmtD = d => `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`;
+const signed = (n, isKRW) => `${n>=0?'+':'−'}${isKRW?fmt(Math.abs(n)).slice(1):Math.abs(n).toFixed(2)}`;
+
+let MODE = 'solo';            // solo | battle
+let G = null;                 // {picks,t0,days,cash0, day, cash, pos, sel, submitted}
+let ROOM = null;              // {code, isHost}
+let roomRef = null, lastRoom = null;
+let db = null;
+const PID = (()=>{ let p = store.get('stm_pid'); if(!p){ p='p'+Math.random().toString(36).slice(2,9); store.set('stm_pid',p);} return p; })();
+
+function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));
+  document.getElementById(id).classList.add('show'); window.scrollTo(0,0); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
+
+/* ════════════════════════════════════════════
+   5) Firebase 연결
+   ════════════════════════════════════════════ */
+/* ★ 방장 1회 설정: 아래 null 자리에 firebaseConfig 객체를 통째로 붙여넣으면
+     이 파일을 받는 참가자 전원이 별도 설정 없이 바로 대결 가능합니다.
+     예) const EMBEDDED_FB_CONFIG = { apiKey:"AIza...", databaseURL:"https://...", ... }; */
+const EMBEDDED_FB_CONFIG = {
+  apiKey: "AIzaSyBchOQw4mtFHnLGti2eYuv3HRACNVibwrc",
+  authDomain: "ggul-2d56e.firebaseapp.com",
+  databaseURL: "https://ggul-2d56e-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "ggul-2d56e",
+  storageBucket: "ggul-2d56e.firebasestorage.app",
+  messagingSenderId: "330797471073",
+  appId: "1:330797471073:web:29b0d6d3b2853908782120",
+  measurementId: "G-4SFG1G9VP7"
+};
+
+function tryInitFirebase(){
+  if (typeof firebase === 'undefined') return false;
+  let cfg = EMBEDDED_FB_CONFIG;
+  if (!cfg){
+    const raw = store.get('stm_fb');
+    if (!raw) return false;
+    try { cfg = JSON.parse(raw); } catch(e){ return false; }
+  }
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(cfg);
+    db = firebase.database();
+    return true;
+  } catch(e){ console.error(e); return false; }
+}
+function saveFbConfig(){
+  const raw = document.getElementById('fbConfigInput').value;
+  const m = raw.match(/\{[\s\S]*\}/);                    // 붙여넣은 코드에서 { } 블록만 추출
+  const st = document.getElementById('fbStatus'); st.style.display='block';
+  if (!m){ st.innerHTML='<b>인식 실패</b> — firebaseConfig의 중괄호 { } 블록이 보이지 않습니다. 화면의 코드를 통째로 붙여넣어 주세요.'; return; }
+  let cfg;
+  try { cfg = Function('return ('+m[0]+')')(); }         // JSON이 아닌 JS 객체 표기도 허용
+  catch(e){ st.innerHTML='<b>인식 실패</b> — 붙여넣은 내용을 해석할 수 없습니다: '+e.message; return; }
+  if (!cfg.databaseURL){ st.innerHTML='<b>databaseURL이 없습니다</b> — Realtime Database를 먼저 만든 뒤(가이드 02번), 프로젝트 설정에서 config를 다시 복사하세요. databaseURL 항목이 포함되어야 합니다.'; return; }
+  store.set('stm_fb', JSON.stringify(cfg));
+  try{ firebase.apps.forEach(a=>a.delete && a.delete()); }catch(e){}
+  if (tryInitFirebase()){
+    db.ref('.info/connected').once('value')
+      .then(()=>{ st.innerHTML='<b>연결 성공!</b> 이제 홈에서 대결 방을 만들 수 있습니다.'; })
+      .catch(e=>{ st.innerHTML='<b>연결 실패</b> — '+e.message; });
+  } else st.innerHTML='<b>초기화 실패</b> — 인터넷 연결과 config 값을 확인하세요.';
+}
+const needFb = () => { if (db || tryInitFirebase()) return false;
+  toast('먼저 Firebase 연결 설정이 필요합니다'); show('sFbGuide'); return true; };
+
+/* ════════════════════════════════════════════
+   6) 화면 전환 / 방 설정
+   ════════════════════════════════════════════ */
+let pendingMode = 'solo';
+function goSetup(kind){
+  if (kind === 'battle-join'){ if (needFb()) return; show('sJoin'); return; }
+  pendingMode = kind;
+  const isHost = kind === 'battle-host';
+  if (isHost && needFb()) return;
+  document.getElementById('cfgEyebrow').textContent = isHost ? 'HOST' : 'SOLO';
+  document.getElementById('cfgTitle').textContent = isHost ? '대결 규칙 정하기' : '연습 규칙 정하기';
+  document.getElementById('nickField').style.display = isHost ? 'block' : 'none';
+  document.getElementById('btnCfgGo').textContent = isHost ? '방 만들기' : '시작하기';
+  show('sConfig');
+}
+document.querySelectorAll('.seg').forEach(seg=>{
+  seg.addEventListener('click', e=>{
+    if (e.target.tagName!=='BUTTON') return;
+    seg.querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+    e.target.classList.add('on');
+  });
+});
+const segVal = id => +document.querySelector('#'+id+' button.on').dataset.v;
+
+function confirmConfig(){
+  const cash = segVal('segCash'), days = segVal('segDays'), steel = segVal('segMode') === 1;
+  if (pendingMode === 'solo'){
+    MODE = 'solo';
+    const seed = (Math.random()*2**31)|0;
+    beginGame(seed, days, cash, steel);
+  } else {
+    const nick = document.getElementById('nick').value.trim();
+    if (!nick) return toast('닉네임을 입력해 주세요');
+    createRoom(nick, cash, days, steel);
+  }
+}
+
+/* ════════════════════════════════════════════
+   7) 방 생성 / 참가 / 로비
+   ════════════════════════════════════════════ */
+const genCode = () => Array.from({length:4},()=> 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
+
+async function createRoom(nick, cash, days, steel){
+  if (needFb()) return;
+  let code = genCode();
+  const exists = (await db.ref('rooms/'+code).once('value')).exists();
+  if (exists) code = genCode();
+  const seed = (Math.random()*2**31)|0;
+  await db.ref('rooms/'+code).set({
+    host: PID, created: Date.now(),
+    cfg: { cash, days, seed, steel: steel ? 1 : 0 },
+    state: { phase:'lobby', day:0 },
+    players: { [PID]: { name:nick, total:cash, doneDay:0 } }
+  });
+  enterRoom(code, true, nick);
+}
+
+async function joinRoom(){
+  if (needFb()) return;
+  const nick = document.getElementById('joinNick').value.trim();
+  const code = document.getElementById('joinCode').value.trim().toUpperCase();
+  if (!nick) return toast('닉네임을 입력해 주세요');
+  if (code.length !== 4) return toast('코드는 4자리입니다');
+  const snap = await db.ref('rooms/'+code).once('value');
+  if (!snap.exists()) return toast('존재하지 않는 방입니다');
+  const room = snap.val();
+  const already = room.players && room.players[PID];
+  if (room.state.phase !== 'lobby' && !already) return toast('이미 시작된 방입니다');
+  if (!already) await db.ref(`rooms/${code}/players/${PID}`).set({ name:nick, total:room.cfg.cash, doneDay:0 });
+  enterRoom(code, room.host === PID, nick);
+}
+
+function enterRoom(code, isHost, nick){
+  ROOM = { code, isHost, nick };
+  store.set('stm_room', JSON.stringify({code, nick}));
+  MODE = 'battle';
+  roomRef = db.ref('rooms/'+code);
+  roomRef.on('value', s => onRoom(s.val()));
+  show('sLobby');
+}
+function leaveRoom(){
+  if (roomRef){ roomRef.off(); if (ROOM && lastRoom && lastRoom.state.phase==='lobby') db.ref(`rooms/${ROOM.code}/players/${PID}`).remove(); }
+  store.del('stm_room'); ROOM=null; roomRef=null; lastRoom=null; G=null;
+  resetToHome();
+}
+function resetToHome(){ MODE='solo'; G=null; checkResume(); show('sHome'); }
+
+function renderLobby(room){
+  document.getElementById('lobbyCode').textContent = ROOM.code;
+  document.getElementById('lobbyRule').textContent =
+    `자본금 ${fmt(room.cfg.cash)} · ${room.cfg.days}거래일 · 종목 7개(주식4·코인3)` +
+    (room.cfg.steel ? ' · 🔥강철의 심장' : '');
+  const players = Object.entries(room.players||{});
+  document.getElementById('lobbyList').innerHTML = players.map(([pid,p])=>`
+    <div class="pl ${pid===PID?'me':''}"><span class="who"><span class="dot"></span>${p.name}${pid===room.host?' <span style="color:var(--amber);font-size:11px">HOST</span>':''}</span>
+    <span class="stat" style="color:var(--dim)">대기</span></div>`).join('');
+  const isHost = room.host === PID;
+  document.getElementById('btnStart').style.display = isHost ? 'block' : 'none';
+  document.getElementById('btnStart').disabled = players.length < 2;
+  document.getElementById('btnStart').textContent = players.length<2 ? '2명 이상 모이면 시작 가능' : `전원 모였으면 시작 ⚔ (${players.length}명)`;
+  document.getElementById('lobbyWait').style.display = isHost ? 'none' : 'block';
+  // QR: 호스팅된 주소일 때만 자동입장 링크 생성
+  const box = document.getElementById('qrBox'), hint = document.getElementById('qrHint');
+  if (!box.dataset.done){
+    box.dataset.done = '1';
+    if (location.protocol.startsWith('http') && typeof QRCode !== 'undefined'){
+      const url = location.origin + location.pathname + '?room=' + ROOM.code;
+      new QRCode(box, { text:url, width:150, height:150, correctLevel:QRCode.CorrectLevel.M });
+      hint.textContent = '스캔하면 코드가 자동 입력된 참가 화면이 열립니다';
+    } else {
+      hint.textContent = '파일로 여는 중이라 QR 대신 코드를 불러주세요 (호스팅 시 QR 활성화)';
+    }
+  }
+}
+
+function hostStart(){
+  if (!ROOM || !ROOM.isHost) return;
+  db.ref(`rooms/${ROOM.code}/state`).set({ phase:'playing', day:1 });
+}
+
+/* ════════════════════════════════════════════
+   8) 실시간 방 상태 처리 (동기화의 심장부)
+   ════════════════════════════════════════════ */
+function onRoom(room){
+  if (!room){ toast('방이 삭제되었습니다'); leaveRoom(); return; }
+  lastRoom = room;
+  const ph = room.state.phase;
+  if (ph === 'lobby'){ renderLobby(room); return; }
+  if (ph === 'playing'){
+    // 정산 판정을 데이터 기준으로: 전원이 마지막 날 마감을 기록했으면 done 신호를 기다리지 않고 결과 표시
+    const ps = Object.values(room.players||{});
+    if (G && ps.length && ps.every(p => (p.doneDay||0) >= room.cfg.days)){
+      maybeAdvance(room);          // 다른 참가자를 위해 서버에도 done 기록 시도
+      showResult(room);
+      return;
+    }
+    if (!G){                                        // 시작(또는 재입장) 신호: 시드로 전원 동일 재현 후 게임 화면 진입
+      beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel);
+      G.day = room.state.day;                       // 재입장자는 현재 진행일로 점프
+      show('sGame'); renderAll(true);
+      maybeAdvance(room);
+      return;
+    }
+    if (room.state.day > G.day){                                       // 다음 날 열림
+      G.day = room.state.day; G.submitted = false;
+      show('sGame'); renderAll(true);
+    } else if (G.submitted){ renderWait(room); }
+    else if (document.getElementById('sGame').classList.contains('show')) renderAll();
+    else { show('sGame'); renderAll(); }   // 자가치유: 미제출인데 대기 화면 등에 갇혀 있으면 거래 화면으로 복귀
+    maybeAdvance(room);
+    return;
+  }
+  if (ph === 'done'){ if (!G) beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel); showResult(room); }
+}
+
+// 전원 마감 확인 → 다음 날 (누가 실행해도 같은 결과가 나오는 안전한 전진)
+function maybeAdvance(room){
+  const d = room.state.day;
+  const players = Object.values(room.players||{});
+  if (!d || !players.length || !players.every(p => (p.doneDay||0) >= d)) return;
+  if (d >= room.cfg.days){
+    db.ref(`rooms/${ROOM.code}/state/phase`).transaction(cur => {
+      if (cur === null || cur === 'playing') return 'done';  // 캐시 없으면 서버 검증에 맡기고 시도
+      return;                                                 // 이미 done: 아무것도 쓰지 않고 중단
+    });
+  } else {
+    db.ref(`rooms/${ROOM.code}/state/day`).transaction(cur => {
+      if (cur === null || cur === d) return d + 1;            // 정상 전진 (null이면 서버가 실제값으로 재검증)
+      return;                                                 // 이미 전진됨: 중단 — 절대 null을 쓰지 않음
+    });
+  }
+}
+
+function renderWait(room){
+  document.getElementById('waitTitle').textContent = `DAY ${room.state.day} 마감`;
+  const d = room.state.day;
+  document.getElementById('waitList').innerHTML = Object.entries(room.players||{})
+    .sort((a,b)=>(b[1].total||0)-(a[1].total||0))
+    .map(([pid,p])=>{
+      const done = (p.doneDay||0) >= d;
+      const pct = ((p.total - room.cfg.cash)/room.cfg.cash*100);
+      return `<div class="pl ${pid===PID?'me':''}">
+        <span class="who"><span class="dot ${done?'':'wait'}"></span>${p.name}</span>
+        <span class="stat ${done?(pct>0?'pos':pct<0?'neg':'flat'):''}">${done?`${pct>=0?'+':''}${pct.toFixed(2)}%`:'거래 중···'}</span></div>`;
+    }).join('');
+  show('sWait');
+}
+
+/* ════════════════════════════════════════════
+   9) 게임 본체 (솔로/대결 공용)
+   ════════════════════════════════════════════ */
+function beginGame(seed, days, cash, steel){
+  const { picks, t0, event } = buildGameFromSeed(seed, days, steel);
+  G = { seed, days, cash0:cash, picks, t0, event, steel:!!steel, day:1, cash, sel:0, submitted:false,
+        pos:Object.fromEntries(picks.map(a=>[a.id,{q:0,cost:0}])) };
+  document.getElementById('lamps').innerHTML = Array.from({length:days},()=>'<div class="lamp"></div>').join('');
+  document.getElementById('brandTag').textContent =
+    (MODE==='battle' ? `BATTLE · ${ROOM.code}` : 'TIME MACHINE') + (steel ? ' · 🔥' : '');
+  if (MODE === 'solo'){ show('sGame'); renderAll(); }
+}
+
+const curIdx = () => G.t0 + G.day - 1;
+const px = a => priceKRW(a, curIdx());
+const pxPrev = a => priceKRW(a, curIdx()-1);
+const totalAssets = () => G.cash + G.picks.reduce((s,a)=>s + G.pos[a.id].q*px(a), 0);
+
+function renderAll(flash){
+  const a = G.picks[G.sel], p = G.pos[a.id];
+  document.getElementById('dayLabel').textContent = `DAY ${G.day}/${G.days}`;
+  [...document.querySelectorAll('.lamp')].forEach((el,i)=>el.classList.toggle('on', i<G.day));
+  const tot = totalAssets(), diff = tot-G.cash0, pct = diff/G.cash0*100;
+  document.getElementById('totalVal').textContent = fmt(tot);
+  const tc = document.getElementById('totalChg');
+  tc.textContent = `${signed(diff,true)} (${diff>=0?'+':''}${pct.toFixed(2)}%)`;
+  tc.className = diff>0?'pos':diff<0?'neg':'flat';
+  document.getElementById('cashVal').textContent = fmt(G.cash);
+  document.getElementById('tabs').innerHTML = G.picks.map((x,i)=>{
+    const c=px(x), pv=pxPrev(x), ch=(c-pv)/pv*100, cls=ch>0?'pos':ch<0?'neg':'flat';
+    return `<button class="tab${i===G.sel?' active':''}" onclick="selectTab(${i})">
+      <span>${x.alias}${G.pos[x.id].q>0?'<span class="hold-dot"></span>':''}</span>
+      <span class="t-chg ${cls}">${ch>0?'▲':ch<0?'▼':'—'} ${Math.abs(ch).toFixed(1)}%</span></button>`;
+  }).join('');
+  const c=px(a), pv=pxPrev(a), ch=c-pv, chp=ch/pv*100;
+  document.getElementById('qName').textContent = a.alias;
+  document.getElementById('qCat').textContent = a.cat;
+  const pxEl = document.getElementById('qPx'); pxEl.textContent = fmt(c);
+  if (flash){ pxEl.classList.remove('flash-up','flash-dn'); void pxEl.offsetWidth;
+    pxEl.classList.add(ch>=0?'flash-up':'flash-dn'); }
+  const qc = document.getElementById('qChg');
+  qc.textContent = `${ch>=0?'▲':'▼'} ${fmt(Math.abs(ch)).slice(1)} (${ch>=0?'+':''}${chp.toFixed(2)}%)`;
+  qc.className = 'chg '+(ch>0?'pos':ch<0?'neg':'flat');
+  document.getElementById('pQty').textContent = p.q.toLocaleString()+'주';
+  document.getElementById('pAvg').textContent = p.q ? fmt(p.cost/p.q) : '—';
+  const pnlEl = document.getElementById('pPnl');
+  if (p.q){ const pnl=p.q*c-p.cost, pp=pnl/p.cost*100;
+    pnlEl.textContent = `${signed(pnl,true)} (${pnl>=0?'+':''}${pp.toFixed(2)}%)`;
+    pnlEl.className = 'v '+(pnl>0?'pos':pnl<0?'neg':'flat');
+  } else { pnlEl.textContent='—'; pnlEl.className='v flat'; }
+  document.getElementById('btnSell').disabled = p.q===0;
+  document.getElementById('btnBuy').disabled = G.cash < c;
+  document.getElementById('btnNext').textContent =
+    G.day>=G.days ? '최종 마감 · 정산하기 ✓' : `DAY ${G.day} 장 마감 →`;
+  drawChart(a);
+}
+
+function drawChart(a){
+  const cv=document.getElementById('chart'), dpr=devicePixelRatio||1;
+  const W=cv.clientWidth, H=190; if(!W) return;
+  cv.width=W*dpr; cv.height=H*dpr;
+  const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
+  const data=[]; for(let i=G.t0-CTX;i<=curIdx();i++) data.push(priceKRW(a,i));
+  const totalPts=CTX+G.days, pad={l:8,r:56,t:10,b:18};
+  const lo=Math.min(...data)*.995, hi=Math.max(...data)*1.005;
+  const X=i=>pad.l+(W-pad.l-pad.r)*i/(totalPts-1);
+  const Y=v=>pad.t+(H-pad.t-pad.b)*(1-(v-lo)/(hi-lo));
+  g.fillStyle='rgba(245,185,74,.05)';
+  g.fillRect(X(CTX),pad.t,X(totalPts-1)-X(CTX),H-pad.t-pad.b);
+  g.font='10px IBM Plex Mono, monospace'; g.strokeStyle='#1b2130';
+  for(let k=0;k<=3;k++){ const v=lo+(hi-lo)*k/3, y=Y(v);
+    g.beginPath(); g.moveTo(pad.l,y); g.lineTo(W-pad.r,y); g.stroke();
+    g.fillStyle='#5b6478'; g.fillText(Math.round(v).toLocaleString(), W-pad.r+5, y+3); }
+  g.lineWidth=1.5; g.strokeStyle='#4a5468'; g.beginPath();
+  for(let i=0;i<=CTX&&i<data.length;i++){ const x=X(i),y=Y(data[i]); i?g.lineTo(x,y):g.moveTo(x,y); }
+  g.stroke();
+  const upTrend = data[data.length-1] >= data[CTX];
+  g.strokeStyle = upTrend?'#ff4d57':'#4d7cff'; g.lineWidth=2; g.beginPath();
+  for(let i=CTX;i<data.length;i++){ const x=X(i),y=Y(data[i]); i===CTX?g.moveTo(x,y):g.lineTo(x,y); }
+  g.stroke();
+  g.fillStyle = upTrend?'#ff4d57':'#4d7cff';
+  g.beginPath(); g.arc(X(data.length-1),Y(data[data.length-1]),3.5,0,7); g.fill();
+  g.fillStyle='#8b94a7'; g.font='9.5px IBM Plex Mono, monospace';
+  g.fillText('D-20', X(0)-2, H-5);
+  g.fillStyle='#f5b94a'; g.fillText('시작', X(CTX)-8, H-5); g.fillText('오늘', X(data.length-1)-8, H-5);
+}
+
+/* ── 주문 ── */
+function selectTab(i){ G.sel=i; document.getElementById('qty').value=1; renderAll(); }
+function bumpQty(d){ const el=document.getElementById('qty'); el.value=Math.max(1,(parseInt(el.value)||1)+d); }
+function setQty(mode){
+  const a=G.picks[G.sel], c=px(a), el=document.getElementById('qty');
+  if(mode==='max') el.value=Math.max(1,Math.floor(G.cash/c));
+  else if(mode==='half') el.value=Math.max(1,Math.floor(G.cash*.5/c));
+  else if(mode==='all') el.value=Math.max(1,G.pos[a.id].q);
+  else el.value=mode;
+}
+function trade(dir){
+  if (G.submitted) return toast('오늘 장은 이미 마감했습니다');
+  const a=G.picks[G.sel], p=G.pos[a.id], c=px(a);
+  let q=Math.max(1,parseInt(document.getElementById('qty').value)||1);
+  if(dir>0){ q=Math.min(q,Math.floor(G.cash/c));
+    if(q<1) return toast('현금이 부족합니다');
+    G.cash-=q*c; p.q+=q; p.cost+=q*c; toast(`${a.alias} ${q.toLocaleString()}주 매수`);
+  } else { q=Math.min(q,p.q);
+    if(q<1) return toast('보유 수량이 없습니다');
+    p.cost-=(p.cost/p.q)*q; p.q-=q; G.cash+=q*c; if(p.q===0)p.cost=0;
+    toast(`${a.alias} ${q.toLocaleString()}주 매도`);
+  }
+  renderAll();
+}
+
+/* ── 하루 마감 ── */
+function submitDay(){
+  if (MODE==='solo'){
+    if (G.day>=G.days) return showResult(null);
+    G.day++; renderAll(true);
+    return;
+  }
+  if (G.submitted) return;
+  G.submitted = true;
+  const myDay = G.day;                                  // 제출 시점의 날짜 기억 (경합 방지용)
+  db.ref(`rooms/${ROOM.code}/players/${PID}`).update({
+    name: ROOM.nick, total: totalAssets(), doneDay: G.day, cash: G.cash
+  }).then(()=>{
+    // 응답이 늦게 와서 이미 다음 날로 넘어간 상태라면 아무것도 하지 않음 (거래 화면을 덮어쓰던 버그 수정)
+    if (G && G.submitted && G.day === myDay && lastRoom){
+      renderWait(lastRoom);
+      maybeAdvance({...lastRoom, players:{...lastRoom.players,[PID]:{...(lastRoom.players[PID]||{}),doneDay:myDay,total:totalAssets()}}});
+    }
+  })
+    .catch(err => { G.submitted = false; toast('마감 전송 실패 — 다시 눌러주세요'); console.error(err); });
+}
+
+/* ════════════════════════════════════════════
+   10) 정산 — 순위 + 실명·날짜 공개
+   ════════════════════════════════════════════ */
+function showResult(room){
+  const endIdx = G.t0 + G.days - 1;
+  const tot = totalAssets(), diff = tot - G.cash0, pct = diff/G.cash0*100;
+  const d0 = DATES[G.t0], d1 = DATES[endIdx];
+  // 대결 순위
+  const rb = document.getElementById('rBattle');
+  if (room){
+    const ranks = Object.entries(room.players||{})
+      .map(([pid,p])=>({pid, name:p.name, total:p.total||room.cfg.cash}))
+      .sort((a,b)=>b.total-a.total);
+    const winner = ranks[0];
+    document.getElementById('rTitle').innerHTML =
+      winner.pid===PID ? '우승!<br><span class="amber">오늘의 여의도는 당신 것</span>'
+                       : `우승자는 <span class="amber">${winner.name}</span>`;
+    rb.innerHTML = ranks.map((r,i)=>{
+      const rp=(r.total-room.cfg.cash)/room.cfg.cash*100, cls=rp>0?'pos':rp<0?'neg':'flat';
+      return `<div class="rank ${i===0?'first':''}">
+        <span class="no">${i===0?'<span class="crown">👑</span>':i+1}</span>
+        <span class="nm">${r.name}${r.pid===PID?' <span style="color:var(--amber);font-size:11px">나</span>':''}</span>
+        <span><div class="pf ${cls}">${rp>=0?'+':''}${rp.toFixed(2)}%</div><div class="amt">${fmt(r.total)}</div></span></div>`;
+    }).join('');
+  } else {
+    rb.innerHTML = '';
+    document.getElementById('rTitle').innerHTML =
+      diff>0?'살아남았다.<br><span class="amber">수익 확정</span>':diff<0?'시장은 냉정했다.<br><span class="amber">손실 확정</span>':'본전.<br><span class="amber">무승부</span>';
+  }
+  // 내 성적
+  document.getElementById('rMine').innerHTML = `
+    <div class="big ${diff>0?'pos':diff<0?'neg':'flat'}">${pct>=0?'+':''}${pct.toFixed(2)}%</div>
+    <div class="cap">내 최종 자산 ${fmt(tot)} (${signed(diff,true)})</div>`;
+  document.getElementById('rDate').innerHTML =
+    `<b>날짜 공개</b> — 당신들이 있었던 곳은 <b>${fmtD(d0)} ~ ${fmtD(d1)}</b>이었습니다.` +
+    (G.event ? `<br><b>사건 공개</b> — 🔥 <b>${G.event.name}</b>의 한복판이었습니다.` : '');
+  // 종목 실명 공개 + 기간 성과 + 내 손익
+  document.getElementById('rList').innerHTML = G.picks.map(a=>{
+    const s=priceKRW(a,G.t0), e=priceKRW(a,endIdx), mv=(e-s)/s*100;
+    const p=G.pos[a.id], pnl=p.q?p.q*e-p.cost:null, cls=mv>0?'pos':mv<0?'neg':'flat';
+    return `<div class="rv-card">
+      <div class="rv-head"><span>${a.alias}</span><span class="rv-perf ${cls}">기간 ${mv>=0?'+':''}${mv.toFixed(2)}%</span></div>
+      <div class="rv-real">실명: ${a.real}</div>
+      <div class="rv-sub"><span>${fmt(s)} → ${fmt(e)}</span>
+        <span>${p.q?`보유 ${p.q}주 · ${signed(pnl,true)}`:'미보유'}</span></div></div>`;
+  }).join('');
+  if (roomRef){ roomRef.off(); roomRef=null; }
+  store.del('stm_room');
+  show('sResult');
+}
+
+/* ════════════════════════════════════════════
+   11) 초기화: QR 파라미터 / 복귀 처리
+   ════════════════════════════════════════════ */
+function checkResume(){
+  const saved = store.get('stm_room');
+  document.getElementById('btnResume').style.display = saved ? 'block' : 'none';
+}
+function resumeRoom(){
+  const saved = JSON.parse(store.get('stm_room')||'null');
+  if (!saved) return;
+  if (needFb()) return;
+  document.getElementById('joinNick').value = saved.nick||'';
+  document.getElementById('joinCode').value = saved.code;
+  joinRoom();
+}
+(function init(){
+  tryInitFirebase();
+  checkResume();
+  const params = new URLSearchParams(location.search);
+  const room = params.get('room');
+  if (room){
+    document.getElementById('joinCode').value = room.toUpperCase();
+    if (!needFb()) show('sJoin');
+  }
+})();
+addEventListener('resize', ()=>{ if (G && document.getElementById('sGame').classList.contains('show')) renderAll(); });
+// 안전망: SDK 캐시를 우회해 REST로 서버의 '진짜' 상태를 직접 조회 (연결이 조용히 끊겨도 복구)
+async function pollRoom(){
+  if (!(MODE==='battle' && ROOM && G)) return;
+  if (document.getElementById('sResult').classList.contains('show')) return;   // 이미 정산 완료
+  const waiting = G.submitted || document.getElementById('sWait').classList.contains('show');
+  if (!waiting) return;
+  try{
+    const cfg = EMBEDDED_FB_CONFIG || JSON.parse(store.get('stm_fb')||'{}');
+    if (!cfg.databaseURL) return;
+    const res = await fetch(`${cfg.databaseURL}/rooms/${ROOM.code}.json`);
+    const room = await res.json();
+    if (room) onRoom(room);                          // 서버 원본 데이터로 상태 갱신
+  }catch(e){}
+}
+setInterval(pollRoom, 4000);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) pollRoom(); });  // 화면 복귀 즉시 동기화
+</script>
+</body>
+</html>
