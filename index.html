@@ -384,6 +384,14 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <div id="qrBox"></div>
     <div class="room-sub" id="qrHint"></div>
     <div class="plist" id="lobbyList"></div>
+    <h2 style="margin-top:22px">💬 대기실 채팅</h2>
+    <div class="chat-box">
+      <div class="chat-log" id="lobbyChatList"></div>
+      <div class="chat-in">
+        <input id="lobbyChatInput" maxlength="120" placeholder="시작 전 대기실 채팅 — 규칙 상의, 도발 환영">
+        <button onclick="sendChat('lobbyChatInput')">전송</button>
+      </div>
+    </div>
     <button class="next" id="btnStart" style="display:none" onclick="hostStart()">전원 모였으면 시작 ⚔</button>
     <div class="wait-pulse" id="lobbyWait" style="display:none">HOST가 시작하기를 기다리는 중···</div>
     <button class="ghost" onclick="leaveRoom()">방 나가기</button>
@@ -942,6 +950,7 @@ function renderLobby(room){
   document.getElementById('btnStart').disabled = players.length < 2;
   document.getElementById('btnStart').textContent = players.length<2 ? '2명 이상 모이면 시작 가능' : `전원 모였으면 시작 ⚔ (${players.length}명)`;
   document.getElementById('lobbyWait').style.display = isHost ? 'none' : 'block';
+  renderChat(room);
   // 참여 링크 & QR: 호스팅된 주소일 때만 생성 가능 (파일로 열면 남이 접속할 주소가 없음)
   const box = document.getElementById('qrBox'), hint = document.getElementById('qrHint');
   const linkBtn = document.getElementById('joinLink');
@@ -1380,23 +1389,28 @@ function savePortfolio(){
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 /* ── 마감자 채팅: 그날 마감한 사람끼리, 날짜별 분리 ── */
-function sendChat(){
-  const el = document.getElementById('chatInput');
+function sendChat(srcId){
+  const el = document.getElementById(srcId || 'chatInput');
   const msg = el.value.trim();
-  if (!msg) return;
-  if (!G || !G.submitted) return toast('오늘 장을 마감해야 채팅할 수 있습니다');
-  db.ref(`rooms/${ROOM.code}/chat`).push({ pid: PID, name: ROOM.nick, msg, day: G.day, ts: Date.now() })
+  if (!msg || !ROOM || !db) return;
+  const inLobby = lastRoom && lastRoom.state && lastRoom.state.phase === 'lobby';
+  if (!inLobby && (!G || !G.submitted)) return toast('오늘 장을 마감해야 채팅할 수 있습니다');
+  db.ref(`rooms/${ROOM.code}/chat`).push({ pid: PID, name: ROOM.nick, msg, day: inLobby ? 0 : G.day, ts: Date.now() })
     .catch(()=>toast('전송 실패 — 다시 시도해 주세요'));
   el.value = '';
 }
 function renderChat(room){
-  const el = document.getElementById('chatList');
   const msgs = Object.values(room.chat||{})
-    .sort((a,b) => (a.ts||0)-(b.ts||0)).slice(-80);          // 게임 내내 유지 (방이 새로 생기면 자동 리셋)
-  el.innerHTML = msgs.length
-    ? msgs.map(m => `<div class="chat-msg ${m.pid===PID?'mine':''}"><span class="cd">D${m.day||'?'}</span><span class="cn">${esc(m.name)}</span>${esc(m.msg)}</div>`).join('')
-    : '<div class="chat-empty">아직 메시지가 없습니다 — 오늘의 매매를 자랑해 보세요</div>';
-  el.scrollTop = el.scrollHeight;
+    .sort((a,b) => (a.ts||0)-(b.ts||0)).slice(-80);          // 로비부터 게임 끝까지 유지 (새 방이면 자동 리셋)
+  const body = msgs.length
+    ? msgs.map(m => `<div class="chat-msg ${m.pid===PID?'mine':''}"><span class="cd">${m.day ? 'D'+m.day : '로비'}</span><span class="cn">${esc(m.name)}</span>${esc(m.msg)}</div>`).join('')
+    : '<div class="chat-empty">아직 메시지가 없습니다 — 첫 메시지를 남겨보세요</div>';
+  for (const id of ['chatList','lobbyChatList']){
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.innerHTML = body;
+    el.scrollTop = el.scrollHeight;
+  }
 }
 
 /* ── 상단 랭킹 띠: 이름·순위만 (퍼센트 비공개, 정산 때 전면 공개) ── */
@@ -1586,6 +1600,8 @@ function resumeRoom(){
   checkResume();
   const ci = document.getElementById('chatInput');
   if (ci) ci.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+  const lci = document.getElementById('lobbyChatInput');
+  if (lci) lci.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat('lobbyChatInput'); });
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   if (room){
