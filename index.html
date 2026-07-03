@@ -166,6 +166,18 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
 .chat-in input{flex:1;background:var(--ink);border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:10px 12px;font-size:13px;outline:none}
 .chat-in input:focus{border-color:var(--amber)}
 .chat-in button{background:var(--amber);color:#1a1408;border-radius:9px;padding:0 16px;font-weight:700}
+/* ── 화면 투어 ── */
+#tourOv{position:fixed;inset:0;z-index:300}
+#tourHole{position:fixed;border-radius:14px;border:1.5px solid var(--amber);
+  box-shadow:0 0 0 9999px rgba(4,6,10,.84), 0 0 18px rgba(245,185,74,.35);
+  transition:all .45s cubic-bezier(.4,0,.2,1);pointer-events:none}
+#tourTip{position:fixed;left:16px;right:16px;max-width:488px;margin:0 auto;background:var(--panel);
+  border:1px solid var(--amber);border-radius:14px;padding:15px 16px;z-index:301;pointer-events:none;
+  transition:top .45s cubic-bezier(.4,0,.2,1), bottom .45s cubic-bezier(.4,0,.2,1)}
+.tt-step{font-family:var(--mono);font-size:10px;color:var(--amber);letter-spacing:.2em;margin-bottom:6px}
+.tt-title{font-size:15px;font-weight:700;margin-bottom:6px}
+.tt-text{font-size:12.5px;color:var(--dim);line-height:1.7}
+.tt-tap{margin-top:10px;font-size:10.5px;color:var(--amber);letter-spacing:.08em;text-align:right;animation:pulse 1.6s infinite}
 .chat-list{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;max-height:230px;overflow-y:auto;font-size:13px;min-height:60px}
 .chat-msg{padding:5px 0;line-height:1.5;word-break:break-all}
 .chat-msg .cn{color:var(--dim);font-size:11.5px;margin-right:7px}
@@ -192,7 +204,10 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
       <button class="ghost" id="btnResume" style="display:none" onclick="resumeRoom()">↻ 진행 중이던 방으로 복귀</button>
     </div>
     <div class="notice"><b>데이터 안내</b> — 종목의 큰 흐름(폭락·랠리)은 실제 역사적 가격 지점을 따르되, 일 단위 시세는 실제 변동성 수준으로 재구성한 <b>근사치</b>입니다. 종목 가명은 판마다 무작위로 바뀌며 실명은 정산 때 공개됩니다. 미국 주식 환율 1,300원 고정, 코인은 소수점 수량을 1주로 환산(단위는 종목 설명에 표기)하며 주말 거래는 생략합니다. 수수료 없음.</div>
-    <button class="back" onclick="show('sFbGuide')" style="width:100%;text-align:center">⚙ Firebase 연결 설정</button>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="ghost" style="flex:1;margin-top:0" onclick="show('sTutorial')">📖 튜토리얼</button>
+      <button class="ghost" style="flex:1;margin-top:0" onclick="show('sFbGuide')">⚙ 서버 설정</button>
+    </div>
   </div>
 </div>
 
@@ -227,6 +242,55 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <div class="guide-step"><span class="no">A</span><span><b>Netlify Drop</b> (가장 쉬움): <code>app.netlify.com/drop</code>에 이 파일을 드래그 → 즉시 주소 발급. 파일명은 <code>index.html</code>로 바꿔서 올리세요.</span></div>
     <div class="guide-step"><span class="no">B</span><span><b>GitHub Pages</b>: 저장소에 <code>index.html</code>로 올리고 Settings → Pages 활성화.</span></div>
     <div class="notice">호스팅 없이도 <b>각자 이 파일을 받아서 열고, 방 코드를 직접 입력</b>하면 대결이 됩니다. QR 자동입장만 호스팅이 필요합니다.</div>
+  </div>
+</div>
+
+<!-- ══════════ 튜토리얼 ══════════ -->
+<div class="screen" id="sTutorial">
+  <div class="ov-inner">
+    <button class="back" onclick="show('sHome')">← 홈으로</button>
+    <div class="ov-eyebrow">TUTORIAL</div>
+    <h1>10분이면 배우는<br><span class="amber">타임머신 트레이딩</span></h1>
+    <p class="ov-desc">과거의 어느 시점에 떨어져, 정체를 숨긴 종목 7개로 정해진 기간 동안 돈을 불리는 게임입니다. 지금이 언제인지, 이 종목이 무엇인지는 끝나야 알 수 있습니다.</p>
+    <button class="next" onclick="startTour()">▶ 화면 투어 시작 — 터치로 넘기며 배우기</button>
+    <div class="room-sub" style="margin:14px 0 2px">실제 화면 위에서 기능을 하나씩 비추며 설명합니다 · 아래는 글로 보는 참고용 정리</div>
+
+    <h2>🎮 한 판의 흐름</h2>
+    <div class="rules">
+      <div class="rule"><span class="no">01</span><span><b>방 만들기</b> — 자본금·기간을 숫자로 정하고, 원하면 🔥강철의 심장(역사적 폭락·버블이 반드시 포함), ⚡레버리지, 📉공매도를 켭니다. 혼자 연습도 가능합니다.</span></div>
+      <div class="rule"><span class="no">02</span><span><b>친구 초대</b> — 방 코드 4자리를 부르거나, 상단의 🔗링크(누르면 복사)·QR을 공유하면 코드가 자동 입력된 채로 입장합니다.</span></div>
+      <div class="rule"><span class="no">03</span><span><b>하루 거래</b> — 과거 20일 차트와 📰당시 소문을 참고해 사고팝니다. 다 했으면 <b>장 마감</b> 버튼.</span></div>
+      <div class="rule"><span class="no">04</span><span><b>전원 대기</b> — 모두가 마감해야 다음 날이 열립니다. 기다리는 동안 마감자끼리 💬채팅으로 눈치 싸움을 하세요 (수익률은 서로 안 보입니다).</span></div>
+      <div class="rule"><span class="no">05</span><span><b>개장 브리핑</b> — 새 날이 열리면 전 종목 등락률이 5초간 공개됩니다. 마지막 날 마감 후 정산에서 순위·실명·실제 날짜·사건이 한꺼번에 공개됩니다.</span></div>
+    </div>
+
+    <h2>🛒 주문하는 법</h2>
+    <div class="rules">
+      <div class="rule"><span class="no">비율</span><span>수량 대신 <b>슬라이더(1~100%)</b>로 주문합니다. 매수는 <b>매수 여력의 %</b>, 매도는 <b>보유량의 %</b>. 버튼에 실제 체결 주수가 미리 표시됩니다.</span></div>
+      <div class="rule"><span class="no">배수</span><span>⚡레버리지 방에서는 <b>이번 거래 배수(1x~한도)</b>를 골라야 빚투가 됩니다. 기본은 항상 1x — 실수로 풀레버리지 걸릴 일은 없습니다. 3x 선택 = 순자산의 3배까지 매수(모자란 돈은 차입, 현금이 음수로 표시).</span></div>
+      <div class="rule"><span class="no">숏</span><span>📉공매도 방에서는 <b>보유가 0이어도 매도</b>가 됩니다(버튼에 "매도·숏"으로 표시). 빌린 주식을 판 돈이 현금에 들어오고, <b>가격이 내리면 이익</b>입니다. 되사려면 매수를 누르면 됩니다.</span></div>
+    </div>
+
+    <h2>📊 화면 읽는 법</h2>
+    <div class="rules">
+      <div class="rule"><span class="no">차트</span><span>회색 선 = 과거 20일(참고용), 색 선 = 진행 구간. 빨강=상승, 파랑=하락 (한국 증권 앱 관례).</span></div>
+      <div class="rule"><span class="no">소문</span><span>📰당시 소문 = 그 시기의 실제 호재·악재를 실명·연도 없이 흐릿하게 쓴 것. 소문으로 시대와 정체를 추리하는 게 이 게임의 묘미입니다.</span></div>
+      <div class="rule"><span class="no">랭킹</span><span>상단 띠는 <b>순위만</b> 보여줍니다 (👑=1위, 밝은 칩=나). 남의 수익률은 정산 때까지 비밀.</span></div>
+      <div class="rule"><span class="no">노출</span><span>레버리지 방의 "노출 2.4x / 한도 3x · 차입 ₩…" = 지금 순자산 대비 몇 배를 태우고 있는지. 빨간색이면 위험 구간입니다.</span></div>
+    </div>
+
+    <h2>💀 파산 규칙 (레버리지·숏 방만 해당)</h2>
+    <p class="ov-desc">하루가 열렸을 때 <b style="color:var(--txt)">순자산(현금+평가액)이 0 이하</b>면 전량 강제 청산됩니다. 남은 마이너스는 <b style="color:var(--txt)">부채로 확정</b>되어 정산에 -100%를 넘는 손실(예: -120%)로 기록됩니다. 3배 풀매수는 하루 -34%면 파산, 숏은 급등하면 손실이 원금을 넘을 수 있습니다. 1배 현물만 쓰면 파산은 없습니다.</p>
+
+    <h2>🧭 알아두면 좋은 것</h2>
+    <div class="rules">
+      <div class="rule"><span class="no">복구</span><span>앱이 꺼지거나 튕겨도 홈의 <b>"진행 중이던 방으로 복귀"</b>로 재입장하면 지갑·보유가 그대로 복원됩니다.</span></div>
+      <div class="rule"><span class="no">공정</span><span>모든 참가자는 완전히 같은 시세·종목·기간을 봅니다 (같은 시드에서 생성). 가명은 판마다 무작위로 바뀝니다.</span></div>
+      <div class="rule"><span class="no">지뢰</span><span>종목 중에는 상장폐지급 붕괴를 겪은 코인도 섞여 있습니다. "왜 이렇게 싸지?" 싶으면 이유가 있는 겁니다.</span></div>
+    </div>
+
+    <div class="notice"><b>데이터 안내</b> — 큰 흐름(폭락·랠리)은 실제 역사적 가격 지점을 따르지만, 하루하루 시세는 각 종목의 실제 변동성 수준으로 수학적으로 재구성한 근사치입니다. 실제 과거 종가와 다를 수 있으며, 투자 조언이 아닌 게임입니다.</div>
+    <button class="next" onclick="show('sHome')">이해 완료, 시작하러 가기</button>
   </div>
 </div>
 
@@ -417,6 +481,17 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <div id="recapList"></div>
     <div class="recap-total" id="recapTotal"></div>
     <div class="recap-skip">터치하면 바로 시작 · <span id="recapCnt">5</span></div>
+  </div>
+</div>
+
+<!-- ══════════ 화면 투어 오버레이 ══════════ -->
+<div id="tourOv" style="display:none" onclick="tourNext()">
+  <div id="tourHole"></div>
+  <div id="tourTip">
+    <div class="tt-step"></div>
+    <div class="tt-title"></div>
+    <div class="tt-text"></div>
+    <div class="tt-tap">화면을 터치하면 다음 →</div>
   </div>
 </div>
 
@@ -1221,6 +1296,81 @@ function updateRankStrip(room){
   el.style.display = 'flex';
   el.innerHTML = ranks.map((r,i) =>
     `<span class="rk ${r.pid===PID?'me':''} ${i===0?'top':''}">${i===0?'👑 ':''}${i+1}위 ${r.name}</span>`).join('');
+}
+
+/* ── 화면 투어: 데모 판 위에서 스포트라이트로 기능을 하나씩 안내 ── */
+let tourIdx = -1;
+const TOUR = [
+ { el: ()=>document.querySelector('.board-total'), t:'총 자산 현황판',
+   d:'현금과 평가액을 합친 내 순자산입니다. 시작 자본 대비 손익이 색으로 표시되고, 위의 램프는 오늘이 며칠째인지 알려줍니다.' },
+ { el: ()=>document.getElementById('rankStrip'), t:'실시간 랭킹',
+   d:'대결 참가자들의 순위입니다. 등수만 공개, 수익률은 정산 때까지 비밀 — 👑이 현재 1위, 밝은 칩이 나입니다.' },
+ { el: ()=>document.getElementById('tabs'), t:'종목 탭 (7종)',
+   d:'이번 판에 배정된 주식 4 + 코인 3. 가명 뒤에 실제 기업·코인이 숨어 있습니다. 옆 숫자는 오늘 등락률, 점이 붙으면 보유 중.' },
+ { el: ()=>document.querySelector('.quote'), t:'현재가',
+   d:'선택 종목의 오늘 종가와 전일 대비 변화. 빨강=상승, 파랑=하락 (한국 증권 앱과 같은 규칙).' },
+ { el: ()=>document.getElementById('qNews'), t:'당시 소문 📰',
+   d:'그 시기의 실제 호재·악재를 실명·연도 없이 흐릿하게 전합니다. 이 소문으로 "지금이 언제인지" 추리하는 게 핵심 재미!' },
+ { el: ()=>document.getElementById('chart'), t:'차트',
+   d:'회색 선 = 시작 전 20일(참고용), 색 선 = 게임 진행 구간. 날짜 축은 끝까지 비공개입니다.' },
+ { el: ()=>document.getElementById('pQty').closest('.card'), t:'내 포지션',
+   d:'보유 수량·평균 단가·평가 손익. 숏이면 📉로, 레버리지 사용 시 노출 배수·차입금이 표시됩니다. 노출이 빨간색이면 청산 위험 구간.' },
+ { el: ()=>document.getElementById('levPick'), t:'거래 레버리지 ⚡',
+   d:'이번 거래에 몇 배를 쓸지 직접 선택합니다. 기본 1x — 배수를 눌러야만 빚투가 됩니다. 순자산이 0 이하로 떨어지면 강제 청산 + 부채 확정!' },
+ { el: ()=>document.querySelector('.slider-wrap'), t:'비율 주문 슬라이더',
+   d:'수량 대신 비율로 주문합니다. 매수 = 매수 여력의 %, 매도 = 보유량의 %. 아래 25/50/75/100% 버튼으로 한 번에.' },
+ { el: ()=>document.querySelector('.trade'), t:'매수 · 매도',
+   d:'버튼에 실제 체결 주수가 미리 표시됩니다. 📉공매도 방에서는 보유 0이어도 매도(=숏 진입)가 되고, 가격이 내리면 이익입니다.' },
+ { el: ()=>document.getElementById('btnNext'), t:'장 마감',
+   d:'오늘 거래 끝! 전원이 마감해야 다음 날이 열립니다. 대기 중엔 마감자 채팅, 새 날엔 전 종목 등락 브리핑이 5초간 나옵니다.' },
+];
+function startTour(){
+  MODE = 'solo';
+  beginGame(20260703, 10, 10000000, false, 3, true);   // 데모 판: 레버리지·숏 UI 모두 표시
+  const a = G.picks[0], c = px(a);                      // 데모 보유 생성 (손익 표시용)
+  const q = Math.max(1, Math.floor(G.cash*0.3/c));
+  G.pos[a.id] = { q, cost: Math.round(q*c*0.94) };      // 약간의 수익 상태로 연출
+  G.cash -= q*c;
+  G.day = 3; renderAll();
+  const rs = document.getElementById('rankStrip');      // 랭킹 띠 데모
+  rs.style.display = 'flex';
+  rs.innerHTML = '<span class="rk top">👑 1위 여의도늑대</span><span class="rk me">2위 나</span><span class="rk">3위 강남불개미</span>';
+  const n = document.getElementById('qNews');           // 소문 없는 시기면 예시 문구
+  if (n.style.display === 'none'){ n.style.display='block'; n.textContent='📰 당시 소문 — (예시) 기술주 광풍, 묻지마 매수 행렬'; }
+  show('sGame');
+  tourIdx = -1;
+  document.getElementById('tourOv').style.display = 'block';
+  tourNext();
+}
+function tourNext(){
+  tourIdx++;
+  while (tourIdx < TOUR.length){                        // 숨겨진 요소는 건너뜀
+    const el = TOUR[tourIdx].el();
+    if (el && el.getClientRects().length) break;
+    tourIdx++;
+  }
+  if (tourIdx >= TOUR.length) return endTour();
+  const step = TOUR[tourIdx], el = step.el();
+  el.scrollIntoView({ behavior:'smooth', block:'center' });
+  setTimeout(()=>{
+    const r = el.getBoundingClientRect(), pad = 8;
+    const hole = document.getElementById('tourHole');
+    hole.style.left = (r.left-pad)+'px';  hole.style.top = (r.top-pad)+'px';
+    hole.style.width = (r.width+pad*2)+'px'; hole.style.height = (r.height+pad*2)+'px';
+    const tip = document.getElementById('tourTip');
+    tip.querySelector('.tt-step').textContent  = `${tourIdx+1} / ${TOUR.length}`;
+    tip.querySelector('.tt-title').textContent = step.t;
+    tip.querySelector('.tt-text').textContent  = step.d;
+    const below = r.top + r.height/2 < innerHeight/2;    // 말풍선: 요소가 위쪽이면 아래에, 아래쪽이면 위에
+    if (below){ tip.style.top = Math.min(innerHeight-230, r.bottom+pad+14)+'px'; tip.style.bottom = 'auto'; }
+    else { tip.style.bottom = Math.max(20, innerHeight-r.top+pad+14)+'px'; tip.style.top = 'auto'; }
+  }, 420);
+}
+function endTour(){
+  document.getElementById('tourOv').style.display = 'none';
+  document.getElementById('rankStrip').style.display = 'none';
+  toast('투어 완료! 이제 실전입니다 🎉');
+  resetToHome();
 }
 
 /* ── 개장 브리핑: 하루가 열릴 때 전 종목 등락률 5초 공개 ── */
