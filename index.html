@@ -160,6 +160,7 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
 .chat-log{max-height:190px;overflow-y:auto;font-size:12.5px;line-height:1.65;padding:2px 4px}
 .chat-log .chat-msg{margin:4px 0;word-break:break-all}
 .chat-msg .cn{color:var(--amber);font-weight:700;margin-right:6px}
+.chat-msg .cd{color:var(--dim);font-family:var(--mono);font-size:9.5px;margin-right:5px}
 .chat-msg.mine .cn{color:var(--txt)}
 .chat-empty{color:var(--dim);font-size:11.5px;padding:6px 0}
 .chat-in{display:flex;gap:7px;margin-top:9px}
@@ -344,13 +345,6 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
       </div>
       <div style="font-size:11px;color:var(--dim);margin-top:7px;line-height:1.6">보유 0에서 매도하면 하락에 베팅하는 숏 포지션이 열립니다. 총 노출(롱+숏)은 순자산×배수까지. <b style="color:var(--up)">주가가 오르면 숏은 손실이며 순자산 0 이하 시 청산·파산합니다.</b></div>
     </div>
-    <div class="field"><label>공매도 (숏)</label>
-      <div class="seg" id="segShort">
-        <button data-v="0" class="on">미허용</button>
-        <button data-v="1">🔻 허용</button>
-      </div>
-      <div style="font-size:11px;color:var(--dim);margin-top:7px;line-height:1.6">하락에 베팅: 빌린 주식을 먼저 팔고 나중에 되사서 갚습니다. <b style="color:var(--up)">가격이 오르면 손실이 원금을 넘을 수 있습니다.</b></div>
-    </div>
     <button class="next" id="btnCfgGo" onclick="confirmConfig()">방 만들기</button>
   </div>
 </div>
@@ -443,18 +437,13 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
     <p class="ov-desc">전원이 장을 마감하면 다음 날이 열립니다. 마감한 사람의 현재 자산이 먼저 공개됩니다.</p>
     <div class="plist" id="waitList"></div>
     <div class="wait-pulse">WAITING FOR TRADERS···</div>
+    <h2 style="margin-top:26px">💬 마감자 채팅</h2>
     <div class="chat-box">
       <div class="chat-log" id="chatList"></div>
       <div class="chat-in">
-        <input id="chatInput" maxlength="80" placeholder="마감자 전용 대기실 채팅">
+        <input id="chatInput" maxlength="120" placeholder="마감한 사람끼리만 보입니다…">
         <button onclick="sendChat()">전송</button>
       </div>
-    </div>
-    <h2 style="margin-top:26px">💬 마감자 채팅</h2>
-    <div class="chat-list" id="chatList"></div>
-    <div class="chat-row">
-      <input id="chatInput" maxlength="120" placeholder="마감한 사람끼리만 보입니다…">
-      <button class="chat-send" onclick="sendChat()">전송</button>
     </div>
   </div>
 </div>
@@ -1172,14 +1161,21 @@ function capShares(a, c){   // 이 종목이 가질 수 있는 최대 |포지션
 }
 function buyQty(){ const a=G.picks[G.sel], c=px(a), p=G.pos[a.id];
   if (G.bankrupt) return 0;
-  const maxD = capShares(a,c) - p.q;                 // 숏 상태면 청산분부터 포함
+  if (p.q < 0){                                       // 숏 보유 중 매수 = 숏 청산 (잔량의 %, 0을 넘지 않음)
+    const base = -p.q;
+    return Math.min(base, Math.max(1, Math.round(base*orderPct/100)));
+  }
+  const maxD = capShares(a,c) - p.q;                  // 추가 매수 여력의 %
   if (maxD < 1) return 0;
   return Math.min(maxD, Math.max(1, Math.floor(maxD*orderPct/100))); }
 function sellQty(){ const a=G.picks[G.sel], c=px(a), p=G.pos[a.id];
   if (G.bankrupt) return 0;
-  const maxD = G.short ? (p.q + capShares(a,c)) : p.q;   // 숏 허용 시 0을 넘어 숏 진입 가능
+  if (p.q > 0)                                        // 롱 보유 중 매도 = 보유량의 % (0을 넘지 않음)
+    return Math.min(p.q, Math.max(1, Math.round(p.q*orderPct/100)));
+  if (!G.short) return 0;
+  const maxD = capShares(a,c) + p.q;                  // 숏 (추가) 진입 여력의 %  (p.q ≤ 0)
   if (maxD < 1) return 0;
-  return Math.min(maxD, Math.max(1, Math.round(maxD*orderPct/100))); }
+  return Math.min(maxD, Math.max(1, Math.floor(maxD*orderPct/100))); }
 function applyTrade(p, dq, c){                        // 부호 있는 체결: 원가(cost)는 순투입금
   const q0 = p.q, q1 = q0 + dq;
   G.cash -= dq*c;
@@ -1199,8 +1195,11 @@ function updateTradeButtons(){
   }
   const bq = buyQty(), sq = sellQty();
   const p = G.pos[G.picks[G.sel].id];
-  bb.textContent = bq ? `매수 ${bq.toLocaleString()}주` : '매수 불가';
-  bs.textContent = sq ? ((G.short && sq > Math.max(0,p.q)) ? `매도·숏 ${sq.toLocaleString()}주` : `매도 ${sq.toLocaleString()}주`) : '매도 불가';
+  bb.textContent = !bq ? '매수 불가'
+    : (p.q < 0 ? `숏 청산 ${bq.toLocaleString()}주` : `매수 ${bq.toLocaleString()}주`);
+  bs.textContent = !sq ? (G.short && p.q===0 ? '숏 불가' : '매도 불가')
+    : (p.q > 0 ? `매도 ${sq.toLocaleString()}주`
+       : (p.q < 0 ? `숏 추가 ${sq.toLocaleString()}주` : `숏 진입 ${sq.toLocaleString()}주`));
   bb.disabled = !bq || G.submitted;
   bs.disabled = !sq || G.submitted;
 }
@@ -1211,10 +1210,13 @@ function trade(dir){
   const a=G.picks[G.sel], p=G.pos[a.id], c=px(a);
   const q = dir>0 ? buyQty() : sellQty();
   if (q < 1) return toast(dir>0 ? '매수 한도가 없습니다' : '매도 가능 수량이 없습니다');
+  const q0 = p.q;                                     // 거래 전 포지션
   applyTrade(p, dir>0 ? q : -q, c);
   const L = Math.min(tradeLev, G.lev||1);
-  if (dir>0) toast(`${a.alias} ${q.toLocaleString()}주 매수${L>1?` · ${L}x`:''}${p.q<0?' (숏 축소)':''}`);
-  else toast(p.q<0 ? `${a.alias} 숏 ${q.toLocaleString()}주 (하락 베팅)` : `${a.alias} ${q.toLocaleString()}주 매도`);
+  if (dir>0) toast(q0 < 0 ? `${a.alias} 숏 ${q.toLocaleString()}주 청산`
+                          : `${a.alias} ${q.toLocaleString()}주 매수${L>1?` · ${L}x`:''}`);
+  else toast(q0 > 0 ? `${a.alias} ${q.toLocaleString()}주 매도`
+                    : `${a.alias} 숏 ${q.toLocaleString()}주 ${q0<0?'추가':'진입'} (하락 베팅)`);
   if (MODE==='battle') savePortfolio();
   renderAll();
 }
@@ -1278,10 +1280,9 @@ function sendChat(){
 function renderChat(room){
   const el = document.getElementById('chatList');
   const msgs = Object.values(room.chat||{})
-    .filter(m => m.day === room.state.day)
-    .sort((a,b) => (a.ts||0)-(b.ts||0)).slice(-60);
+    .sort((a,b) => (a.ts||0)-(b.ts||0)).slice(-80);          // 게임 내내 유지 (방이 새로 생기면 자동 리셋)
   el.innerHTML = msgs.length
-    ? msgs.map(m => `<div class="chat-msg ${m.pid===PID?'mine':''}"><span class="cn">${esc(m.name)}</span>${esc(m.msg)}</div>`).join('')
+    ? msgs.map(m => `<div class="chat-msg ${m.pid===PID?'mine':''}"><span class="cd">D${m.day||'?'}</span><span class="cn">${esc(m.name)}</span>${esc(m.msg)}</div>`).join('')
     : '<div class="chat-empty">아직 메시지가 없습니다 — 오늘의 매매를 자랑해 보세요</div>';
   el.scrollTop = el.scrollHeight;
 }
