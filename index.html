@@ -161,6 +161,8 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
 .chat-log .chat-msg{margin:4px 0;word-break:break-all}
 .chat-msg .cn{color:var(--amber);font-weight:700;margin-right:6px}
 .chat-msg .cd{color:var(--dim);font-family:var(--mono);font-size:9.5px;margin-right:5px}
+.kick-btn{background:none;border:1px solid var(--line);color:var(--dim);border-radius:7px;width:26px;height:26px;font-size:12px;line-height:1}
+.kick-btn:active{border-color:var(--up);color:var(--up)}
 .chat-msg.mine .cn{color:var(--txt)}
 .chat-empty{color:var(--dim);font-size:11.5px;padding:6px 0}
 .chat-in{display:flex;gap:7px;margin-top:9px}
@@ -320,6 +322,16 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
         <button onclick="setCfgDays(30)">30일</button>
       </div>
     </div>
+    <div class="field"><label>하루 제한시간 (초 · 0=무제한, 최대 600)</label>
+      <input type="number" id="cfgTime" value="0" min="0" max="600" inputmode="numeric">
+      <div class="quick" style="margin-top:8px">
+        <button onclick="setCfgTime(0)">무제한</button>
+        <button onclick="setCfgTime(30)">30초</button>
+        <button onclick="setCfgTime(60)">1분</button>
+        <button onclick="setCfgTime(180)">3분</button>
+      </div>
+      <div style="font-size:11px;color:var(--dim);margin-top:7px;line-height:1.6">시간이 끝나면 자동으로 장 마감됩니다. 기기별 몇 초 오차 가능 · 완전히 꺼진 기기는 강퇴로 정리하세요.</div>
+    </div>
     <div class="field"><label>게임 모드</label>
       <div class="seg" id="segMode">
         <button data-v="0" class="on">일반</button>
@@ -333,8 +345,8 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
         <button data-v="1">⚡ 사용</button>
       </div>
       <div id="levDetail" style="display:none;margin-top:10px">
-        <label style="font-size:12px;color:var(--dim);display:block;margin-bottom:7px">최대 배수 (2~10)</label>
-        <input type="number" id="levMax" value="3" min="2" max="10" inputmode="numeric">
+        <label style="font-size:12px;color:var(--dim);display:block;margin-bottom:7px">최대 배수 (2~150) · 11배부터 게임 내 슬라이더 선택</label>
+        <input type="number" id="levMax" value="3" min="2" max="150" inputmode="numeric">
         <div style="font-size:11px;color:var(--dim);margin-top:7px;line-height:1.6">순자산의 N배까지 매수 가능(부족분 차입). <b style="color:var(--up)">하루가 열렸을 때 순자산이 0 이하면 전량 청산·파산 💀</b> 이자는 없습니다.</div>
       </div>
     </div>
@@ -383,7 +395,7 @@ canvas.chart{width:100%;height:190px;display:block;margin-top:10px}
   <div class="board">
     <div class="board-top">
       <span class="brand" id="brandTag">TIME MACHINE</span>
-      <span style="font-family:var(--mono);font-size:12px;color:var(--dim)" id="dayLabel">DAY 1</span>
+      <span><span id="dayTimer" style="font-family:var(--mono);font-size:12px;margin-right:10px"></span><span style="font-family:var(--mono);font-size:12px;color:var(--dim)" id="dayLabel">DAY 1</span></span>
     </div>
     <div class="day-lamps" id="lamps"></div>
     <div class="rank-strip" id="rankStrip" style="display:none"></div>
@@ -819,13 +831,15 @@ document.querySelectorAll('.seg').forEach(seg=>{
 const segVal = id => +document.querySelector('#'+id+' button.on').dataset.v;
 const setCfgCash = v => document.getElementById('cfgCash').value = v;
 const setCfgDays = v => document.getElementById('cfgDays').value = v;
+const setCfgTime = v => document.getElementById('cfgTime').value = v;
 const clampNum = (v, lo, hi, def) => { const n = parseInt(v); return isNaN(n) ? def : Math.min(hi, Math.max(lo, n)); };
 
 function confirmConfig(){
   const cash = clampNum(document.getElementById('cfgCash').value, 100, 1000000, 1000) * 10000;  // 만원 → 원
   const days = clampNum(document.getElementById('cfgDays').value, 2, 60, 10);
   const steel = segVal('segMode') === 1;
-  const lev  = segVal('segLev') === 1 ? clampNum(document.getElementById('levMax').value, 2, 10, 3) : 1;
+  const lev  = segVal('segLev') === 1 ? clampNum(document.getElementById('levMax').value, 2, 150, 3) : 1;
+  const tlimit = clampNum(document.getElementById('cfgTime').value, 0, 600, 0);
   const shortOk = segVal('segShort') === 1;
   // 입력창에 보정된 값을 되돌려 사용자에게 확정치를 보여줌
   document.getElementById('cfgCash').value = cash/10000;
@@ -833,11 +847,11 @@ function confirmConfig(){
   if (pendingMode === 'solo'){
     MODE = 'solo';
     const seed = (Math.random()*2**31)|0;
-    beginGame(seed, days, cash, steel, lev, shortOk);
+    beginGame(seed, days, cash, steel, lev, shortOk, tlimit);
   } else {
-    const nick = document.getElementById('nick').value.trim();
+    const nick = document.getElementById('nick').value.trim().replace(/[<>&"'`]/g,'');
     if (!nick) return toast('닉네임을 입력해 주세요');
-    createRoom(nick, cash, days, steel, lev, shortOk);
+    createRoom(nick, cash, days, steel, lev, shortOk, tlimit);
   }
 }
 
@@ -846,7 +860,7 @@ function confirmConfig(){
    ════════════════════════════════════════════ */
 const genCode = () => Array.from({length:4},()=> 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
 
-async function createRoom(nick, cash, days, steel, lev, shortOk){
+async function createRoom(nick, cash, days, steel, lev, shortOk, tlimit){
   if (needFb()) return;
   let code = genCode();
   const exists = (await db.ref('rooms/'+code).once('value')).exists();
@@ -854,7 +868,7 @@ async function createRoom(nick, cash, days, steel, lev, shortOk){
   const seed = (Math.random()*2**31)|0;
   await db.ref('rooms/'+code).set({
     host: PID, created: Date.now(),
-    cfg: { cash, days, seed, steel: steel ? 1 : 0, lev: lev || 1, short: shortOk ? 1 : 0 },
+    cfg: { cash, days, seed, steel: steel ? 1 : 0, lev: lev || 1, short: shortOk ? 1 : 0, tlimit: tlimit || 0 },
     state: { phase:'lobby', day:0 },
     players: { [PID]: { name:nick, total:cash, doneDay:0 } }
   });
@@ -870,6 +884,7 @@ async function joinRoom(){
   const snap = await db.ref('rooms/'+code).once('value');
   if (!snap.exists()) return toast('존재하지 않는 방입니다');
   const room = snap.val();
+  if (room.kicked && room.kicked[PID]) return toast('이 방에서 강퇴되어 입장할 수 없습니다');
   const already = room.players && room.players[PID];
   if (room.state.phase !== 'lobby' && !already) return toast('이미 시작된 방입니다');
   if (!already) await db.ref(`rooms/${code}/players/${PID}`).set({ name:nick, total:room.cfg.cash, doneDay:0 });
@@ -885,6 +900,7 @@ function enterRoom(code, isHost, nick){
   show('sLobby');
 }
 function leaveRoom(){
+  stopDayTimer();
   if (roomRef){ roomRef.off(); if (ROOM && lastRoom && lastRoom.state.phase==='lobby') db.ref(`rooms/${ROOM.code}/players/${PID}`).remove(); }
   store.del('stm_room'); ROOM=null; roomRef=null; lastRoom=null; G=null;
   resetToHome();
@@ -895,7 +911,7 @@ function renderLobby(room){
   document.getElementById('lobbyCode').textContent = ROOM.code;
   document.getElementById('lobbyRule').textContent =
     `자본금 ${fmt(room.cfg.cash)} · ${room.cfg.days}거래일 · 종목 7개` +
-    (room.cfg.steel ? ' · 🔥강철의 심장' : '') + ((room.cfg.lev||1) > 1 ? ` · ⚡레버리지 ${room.cfg.lev}x` : '') + (room.cfg.short ? ' · 📉숏' : '');
+    (room.cfg.steel ? ' · 🔥강철의 심장' : '') + ((room.cfg.lev||1) > 1 ? ` · ⚡레버리지 ${room.cfg.lev}x` : '') + (room.cfg.short ? ' · 📉숏' : '') + (room.cfg.tlimit ? ` · ⏱${room.cfg.tlimit}초/일` : '');
   const players = Object.entries(room.players||{});
   document.getElementById('lobbyList').innerHTML = players.map(([pid,p])=>`
     <div class="pl ${pid===PID?'me':''}"><span class="who"><span class="dot"></span>${p.name}${pid===room.host?' <span style="color:var(--amber);font-size:11px">HOST</span>':''}</span>
@@ -953,6 +969,7 @@ function hostStart(){
    ════════════════════════════════════════════ */
 function onRoom(room){
   if (!room){ toast('방이 삭제되었습니다'); leaveRoom(); return; }
+  if (ROOM && (!room.players || !room.players[PID])) return kickedOut();   // 강퇴 감지
   lastRoom = room;
   const ph = room.state.phase;
   if (ph === 'lobby'){ renderLobby(room); return; }
@@ -965,7 +982,7 @@ function onRoom(room){
       return;
     }
     if (!G){                                        // 시작(또는 재입장) 신호: 시드로 전원 동일 재현 후 게임 화면 진입
-      beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel, room.cfg.lev, room.cfg.short);
+      beginGame(room.cfg.seed, room.cfg.days, room.cfg.cash, room.cfg.steel, room.cfg.lev, room.cfg.short, room.cfg.tlimit);
       G.day = room.state.day;                       // 재입장자는 현재 진행일로 점프
       const me = room.players && room.players[PID];
       if (me && me.pos){                            // 서버에 저장된 지갑·포지션 복원 (재접속 리셋 수정)
@@ -974,7 +991,11 @@ function onRoom(room){
         G.bankrupt = !!me.bankrupt;
       }
       if (me && (me.doneDay||0) >= room.state.day){ G.submitted = true; renderWait(room); }
-      else { show('sGame'); renderAll(true); }
+      else {
+        show('sGame'); renderAll(true);
+        if (G.bankrupt){ if (!G.submitted) submitDay(); }   // 청산 상태 재접속: 자동 마감
+        else startDayTimer();
+      }
       updateRankStrip(room);
       maybeAdvance(room);
       return;
@@ -983,8 +1004,13 @@ function onRoom(room){
       G.day = room.state.day; G.submitted = false;
       show('sGame');
       showRecap();                     // 개장 브리핑 (청산 전 상태로 손익 공개)
+      const wasBankrupt = G.bankrupt;
       checkMarginCall();               // 레버리지 파산 판정
       renderAll(true);
+      if (G.bankrupt){                 // 청산 상태: 거래 불가 → 자동 마감 (방이 안 멈춤)
+        if (wasBankrupt) toast('💀 청산 상태 — 자동 마감');
+        if (!G.submitted) submitDay();
+      } else startDayTimer();
     } else if (G.submitted){ renderWait(room); }
     else if (document.getElementById('sGame').classList.contains('show')) renderAll();
     else { show('sGame'); renderAll(); }   // 자가치유: 미제출인데 대기 화면 등에 갇혀 있으면 거래 화면으로 복귀
@@ -1020,9 +1046,11 @@ function renderWait(room){
     .sort((a,b)=>(b[1].total||0)-(a[1].total||0))
     .map(([pid,p])=>{
       const done = (p.doneDay||0) >= d;
+      const kick = (room.host === PID && pid !== PID)
+        ? `<button class="kick-btn" onclick="kickPlayer('${pid}')">✕</button>` : '';
       return `<div class="pl ${pid===PID?'me':''}">
-        <span class="who"><span class="dot ${done?'':'wait'}"></span>${p.name}</span>
-        <span class="stat flat">${done?'마감 ✓':'거래 중···'}</span></div>`;
+        <span class="who"><span class="dot ${done?'':'wait'}"></span>${esc(p.name)}</span>
+        <span style="display:flex;align-items:center;gap:8px"><span class="stat flat">${done?'마감 ✓':'거래 중···'}</span>${kick}</span></div>`;
     }).join('');
   renderChat(room);
   show('sWait');
@@ -1031,22 +1059,24 @@ function renderWait(room){
 /* ════════════════════════════════════════════
    9) 게임 본체 (솔로/대결 공용)
    ════════════════════════════════════════════ */
-function beginGame(seed, days, cash, steel, lev, shortOk){
+function beginGame(seed, days, cash, steel, lev, shortOk, tlimit){
   const { picks, t0, event } = buildGameFromSeed(seed, days, steel);
-  G = { seed, days, cash0:cash, picks, t0, event, steel:!!steel, lev:lev||1, short:!!shortOk, bankrupt:false, day:1, cash, sel:0, submitted:false,
+  G = { seed, days, cash0:cash, picks, t0, event, steel:!!steel, lev:lev||1, short:!!shortOk, tlimit:tlimit||0, bankrupt:false, day:1, cash, sel:0, submitted:false,
         pos:Object.fromEntries(picks.map(a=>[a.id,{q:0,cost:0}])) };
   document.getElementById('lamps').innerHTML = Array.from({length:days},()=>'<div class="lamp"></div>').join('');
   // 거래 배수 선택 버튼: 레버리지 방에서만 1x~한도 생성, 기본 1x
   const lp = document.getElementById('levPick');
   if ((lev||1) > 1){
-    document.getElementById('levBtns').innerHTML =
-      Array.from({length:lev}, (_,i)=>`<button data-v="${i+1}" onclick="setTradeLev(${i+1})">${i+1}x</button>`).join('');
+    document.getElementById('levBtns').innerHTML = lev <= 10
+      ? Array.from({length:lev}, (_,i)=>`<button data-v="${i+1}" onclick="setTradeLev(${i+1})">${i+1}x</button>`).join('')
+      : `<input type="range" id="levSlider" min="1" max="${lev}" value="1" step="1"
+           oninput="setTradeLev(+this.value)" style="width:100%;accent-color:var(--amber);height:30px">`;
     lp.style.display = 'block';
     tradeLev = 1; setTradeLev(1);
   } else { lp.style.display = 'none'; tradeLev = 1; }
   document.getElementById('brandTag').textContent =
     (MODE==='battle' ? `BATTLE · ${ROOM.code}` : 'TIME MACHINE') + (steel ? ' · 🔥' : '');
-  if (MODE === 'solo'){ show('sGame'); renderAll(); }
+  if (MODE === 'solo'){ show('sGame'); renderAll(); startDayTimer(); }
 }
 
 const curIdx = () => G.t0 + G.day - 1;
@@ -1148,8 +1178,10 @@ let tradeLev = 1;   // 이번 거래에 적용할 배수 (기본 1x, 방 한도�
 function setTradeLev(v){
   tradeLev = Math.min(v, G && G.lev || 1);
   document.getElementById('levPickVal').textContent = tradeLev + 'x';
-  [...document.getElementById('levBtns').children].forEach(b =>
-    b.classList.toggle('on', +b.dataset.v === tradeLev));
+  [...document.getElementById('levBtns').children].forEach(b => {
+    if (b.dataset && b.dataset.v) b.classList.toggle('on', +b.dataset.v === tradeLev); });
+  const sl = document.getElementById('levSlider');
+  if (sl) sl.value = tradeLev;
   updateTradeButtons();
 }
 function onPct(v){ orderPct = +v; updateTradeButtons(); }
@@ -1229,10 +1261,17 @@ function submitDay(){
     showRecap();
     checkMarginCall();
     renderAll(true);
+    if (G.bankrupt){                   // 혼자 모드: 청산 시 남은 날 스킵 → 바로 정산
+      hideRecap();
+      toast('💀 청산 — 남은 날을 건너뛰고 정산합니다');
+      return showResult(null);
+    }
+    startDayTimer();
     return;
   }
   if (G.submitted) return;
   G.submitted = true;
+  stopDayTimer();
   const myDay = G.day;                                  // 제출 시점의 날짜 기억 (경합 방지용)
   db.ref(`rooms/${ROOM.code}/players/${PID}`).update({
     name: ROOM.nick, total: totalAssets(), doneDay: G.day, cash: G.cash, pos: G.pos, bankrupt: G.bankrupt
@@ -1244,6 +1283,58 @@ function submitDay(){
     }
   })
     .catch(err => { G.submitted = false; toast('마감 전송 실패 — 다시 눌러주세요'); console.error(err); });
+}
+
+/* ── 하루 제한시간: 만료 시 자동 장 마감 (기기별 로컬 카운트다운) ── */
+let dayTimer = null, dayDeadline = 0;
+function startDayTimer(){
+  clearInterval(dayTimer); dayTimer = null;
+  const el = document.getElementById('dayTimer');
+  const lim = G && G.tlimit || 0;
+  if (!lim || !G || G.submitted){ if (el) el.textContent = ''; return; }
+  dayDeadline = Date.now() + lim*1000;
+  const tick = () => {
+    const left = Math.ceil((dayDeadline - Date.now())/1000);
+    if (left <= 0){
+      clearInterval(dayTimer); dayTimer = null;
+      el.textContent = '';
+      if (G && !G.submitted){ toast('⏱ 제한시간 종료 — 자동 마감'); submitDay(); }
+      return;
+    }
+    el.textContent = '⏱ ' + left;
+    el.style.color = left <= 10 ? 'var(--up)' : 'var(--dim)';
+  };
+  tick();
+  dayTimer = setInterval(tick, 500);
+}
+function stopDayTimer(){
+  clearInterval(dayTimer); dayTimer = null;
+  const el = document.getElementById('dayTimer'); if (el) el.textContent = '';
+}
+
+/* ── 강퇴: 방장이 대기 화면에서 두 번 눌러 확정 ── */
+let kickArm = null, kickArmTimer = null;
+function kickPlayer(pid){
+  if (!ROOM || !lastRoom || lastRoom.host !== PID || pid === PID) return;
+  if (kickArm !== pid){
+    kickArm = pid;
+    clearTimeout(kickArmTimer);
+    kickArmTimer = setTimeout(()=>{ kickArm = null; }, 3000);
+    const nm = lastRoom.players && lastRoom.players[pid] ? lastRoom.players[pid].name : '';
+    return toast(`한 번 더 누르면 ${nm} 강퇴`);
+  }
+  kickArm = null; clearTimeout(kickArmTimer);
+  db.ref(`rooms/${ROOM.code}/kicked/${pid}`).set(true);
+  db.ref(`rooms/${ROOM.code}/players/${pid}`).remove()
+    .then(()=>toast('강퇴 완료'))
+    .catch(()=>toast('강퇴 실패 — 다시 시도'));
+}
+function kickedOut(){
+  if (roomRef){ roomRef.off(); roomRef = null; }
+  stopDayTimer(); hideRecap();
+  store.del('stm_room'); ROOM = null; lastRoom = null; G = null;
+  toast('방장에 의해 퇴장되었습니다');
+  resetToHome();
 }
 
 /* ── 마진콜: 하루가 열렸을 때 순자산 0 이하면 전량 청산·파산 ── */
@@ -1406,7 +1497,7 @@ function hideRecap(){ clearInterval(recapTimer); document.getElementById('recapO
    10) 정산 — 순위 + 실명·날짜 공개
    ════════════════════════════════════════════ */
 function showResult(room){
-  hideRecap();
+  hideRecap(); stopDayTimer();
   const endIdx = G.t0 + G.days - 1;
   const tot = totalAssets(), diff = tot - G.cash0, pct = diff/G.cash0*100;
   const d0 = DATES[G.t0], d1 = DATES[endIdx];
